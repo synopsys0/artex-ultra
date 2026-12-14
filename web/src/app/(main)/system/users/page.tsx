@@ -64,7 +64,12 @@ export default function UsersPage() {
 
   React.useEffect(() => {
     if (!me && process.env.NEXT_PUBLIC_MOCK !== "1") {
-      void api.me().then((user) => setMe({ id: "1", name: user.username, username: user.username, role: user.role, email: "", avatar: "" })).catch(() => setLoading(false));
+      void api
+        .me()
+        .then((user) =>
+          setMe({ id: "1", name: user.username, username: user.username, role: user.role, email: "", avatar: "" }),
+        )
+        .catch(() => setLoading(false));
       return;
     }
     if (me?.role === "admin") {
@@ -72,7 +77,7 @@ export default function UsersPage() {
       return;
     }
     setLoading(false);
-  }, [load, me?.role]);
+  }, [load, me]);
 
   function openCreate() {
     setUsername("");

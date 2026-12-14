@@ -44,7 +44,7 @@ export function UpdateCard() {
     code: (chunks: React.ReactNode) => <span className="font-mono">{chunks}</span>,
   };
   const [info, setInfo] = React.useState<UpdateCheck | null>(null);
-	const [checking, setChecking] = React.useState(false);
+  const [checking, setChecking] = React.useState(false);
   const [progress, setProgress] = React.useState<UpdateProgress | null>(null);
   // 与 progress 分开：暂存完成后进程就没了，SSE 会断，此时要切到轮询 /api/health。
   const [restarting, setRestarting] = React.useState(false);

@@ -48,11 +48,18 @@ export default function LoginPage() {
       window.location.replace("/function/tasks");
       return;
     }
-    api.me().then(() => window.location.replace("/function/tasks")).catch(() => {
-      api.authStatus().then(({ initialized }) => {
-        if (!initialized) router.replace("/setup");
-      }).catch(() => setError(t("login.errorBackend"))).finally(() => setChecking(false));
-    });
+    api
+      .me()
+      .then(() => window.location.replace("/function/tasks"))
+      .catch(() => {
+        api
+          .authStatus()
+          .then(({ initialized }) => {
+            if (!initialized) router.replace("/setup");
+          })
+          .catch(() => setError(t("login.errorBackend")))
+          .finally(() => setChecking(false));
+      });
   }, [router, t]);
 
   async function handleSubmit(e: React.FormEvent) {

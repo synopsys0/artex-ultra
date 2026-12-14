@@ -34,7 +34,12 @@ export function NavUser({
   const [pwOpen, setPwOpen] = React.useState(false);
 
   async function handleLogout() {
-    try { await auth.clearToken(); } catch { window.alert("Sign-out failed. Please retry."); return; }
+    try {
+      await auth.clearToken();
+    } catch {
+      window.alert("Sign-out failed. Please retry.");
+      return;
+    }
     // 硬跳转：让浏览器用已清除的 cookie 发起全新请求，
     // middleware 才能正确读到空 token 并放行 /login
     window.location.href = "/login";

@@ -32,8 +32,16 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
   // The backend validates the HttpOnly session cookie before rendering protected UI.
   const [authed, setAuthed] = React.useState(false);
   React.useEffect(() => {
-    if (process.env.NEXT_PUBLIC_MOCK === "1") { setAuthed(true); return; }
-    api.me().then(() => setAuthed(true)).catch(() => { window.location.href = "/login"; });
+    if (process.env.NEXT_PUBLIC_MOCK === "1") {
+      setAuthed(true);
+      return;
+    }
+    api
+      .me()
+      .then(() => setAuthed(true))
+      .catch(() => {
+        window.location.href = "/login";
+      });
   }, []);
 
   const defaultOpen = typeof document === "undefined" ? true : getClientCookie("sidebar_state") !== "false";
