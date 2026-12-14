@@ -10,6 +10,8 @@ chmod 0700 "$support" "$support/private" "$support/data"
 exec >>"$support/app.log" 2>&1
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$resources/browser-tools/node_modules/.bin:$PATH"
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
 export ARTEX_LOCAL_ONLY=1
 export ARTEX_DOCKER_LOCAL=0
 export ARTEX_PRIVATE_DIR="$support/private"
@@ -55,7 +57,7 @@ if [[ "${ARTEX_APP_OPEN_BROWSER:-1}" == "1" ]]; then
         open "http://127.0.0.1:${app_port}/"
         auth_status="$(curl --silent --fail --max-time 1 "http://127.0.0.1:${app_port}/api/auth/status" || true)"
         if [[ "$auth_status" == *'"initialized":false'* ]]; then
-          osascript -e "display dialog \"First-run setup token: ${ARTEX_SETUP_TOKEN}\" with title \"ARTEX Ultra Local\" buttons {\"OK\"} default button \"OK\"" || true
+          printf 'display dialog "First-run setup token: %s" with title "ARTEX Ultra Local" buttons {"OK"} default button "OK"\n' "$ARTEX_SETUP_TOKEN" | osascript - || true
         fi
         exit 0
       fi
