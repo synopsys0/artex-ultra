@@ -10,6 +10,10 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
 fi
 command -v go >/dev/null || { echo "Go is required." >&2; exit 1; }
 command -v npm >/dev/null || { echo "Node.js and npm are required." >&2; exit 1; }
+if [[ "$(go env GOTELEMETRY)" == "on" ]]; then
+  echo "Go toolchain telemetry upload is enabled. Turn it off before this local build." >&2
+  exit 1
+fi
 mkdir -p .private
 chmod 0700 .private
 
@@ -18,6 +22,8 @@ chmod 0700 .private
 export NEXT_TELEMETRY_DISABLED=1
 export npm_config_audit=false
 export npm_config_fund=false
+export npm_config_update_notifier=false
+export NO_UPDATE_NOTIFIER=1
 export npm_config_cache="$root_dir/.private/npm-cache"
 export GOMODCACHE="$root_dir/.private/go-mod-cache"
 export GOCACHE="$root_dir/.private/go-build-cache"

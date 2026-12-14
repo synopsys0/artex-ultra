@@ -17,10 +17,11 @@ In the model settings, enter the exact local model name and a literal loopback e
 - Model, database, HTTP MCP, threat feed, notification, and SMTP service endpoints must resolve to literal loopback addresses. `host.docker.internal` is also accepted for Docker Desktop connections to a model running on the Mac. The Compose database service name `postgres` is accepted for the database only.
 - Model and integration HTTP redirects are checked again at the request boundary. Environment proxy settings are ignored for guarded HTTP service traffic in local mode.
 - Online release checks and online application updates are disabled. The UI only checks for updates after a manual action when local mode is disabled.
+- The packaged Playwright CLI's own version notifier is disabled for tools launched by ARTEX. The build also suppresses npm's update notifier.
 - The embedded UI uses a content security policy that blocks browser requests for remote images and scripts. It stores the login session in an HttpOnly cookie and sends event streams without tokens in URLs.
 - Model, notification, and MCP credentials are encrypted before database storage. Older plaintext rows are migrated after the key is loaded. A database backup made before migration still contains plaintext secrets.
 
-The Mac build downloads pinned Go modules and npm packages. It suppresses npm audit uploads, Next.js build telemetry, and npm package lifecycle scripts. Docker builds also download base images, system packages, Playwright, and its Chromium runtime. Review those inputs before using a container with workplace data.
+The Mac build downloads pinned Go modules and npm packages. It suppresses npm audit uploads, Next.js build telemetry, and npm package lifecycle scripts. It refuses to build if the Go toolchain reports that telemetry uploading is enabled. Docker builds also download base images, system packages, Playwright, and its Chromium runtime. Review those inputs before using a container with workplace data.
 
 After a successful connected build, `ARTEX_OFFLINE_BUILD=1 ./scripts/build-local-mac.sh` rebuilds from the local caches. It disables module lookup and npm registry access and points any missing Playwright browser download at a closed loopback port so the build fails locally if a required artifact is absent.
 

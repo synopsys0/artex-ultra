@@ -12,6 +12,7 @@ if [[ ! -x ./artex ]]; then
   exit 1
 fi
 export ARTEX_LOCAL_ONLY=1
+export NO_UPDATE_NOTIFIER=1
 export PATH="$root_dir/docker/node_modules/.bin:$PATH"
 export PLAYWRIGHT_BROWSERS_PATH="$root_dir/.private/playwright"
 export ARTEX_PRIVATE_DIR="$root_dir/.private"

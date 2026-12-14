@@ -66,6 +66,8 @@ func run() int {
 		_ = os.Setenv("npm_config_audit", "false")
 		_ = os.Setenv("npm_config_fund", "false")
 		_ = os.Setenv("npm_config_ignore_scripts", "true")
+		_ = os.Setenv("npm_config_update_notifier", "false")
+		_ = os.Setenv("NO_UPDATE_NOTIFIER", "1")
 		_ = os.Setenv("PIP_NO_INDEX", "1")
 		_ = os.Setenv("GOPROXY", "off")
 	}
