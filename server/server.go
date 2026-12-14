@@ -1519,7 +1519,16 @@ func (s *Server) getLLM(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// setLLM configures the LLM at runtime. A blank api_key keeps the existing key.
+// sameLLMCredentialDestination permits a saved key to be reused only for the
+// provider, endpoint, and proxy to which the user originally assigned it.
+func sameLLMCredentialDestination(candidate, saved agent.Config) bool {
+	return candidate.Provider() == saved.Provider() &&
+		candidate.BaseURL == saved.BaseURL &&
+		candidate.Proxy == saved.Proxy
+}
+
+// setLLM configures the LLM at runtime. A blank api_key keeps the existing key
+// only when the credential destination has not changed.
 func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Provider        string  `json:"provider"`
@@ -1549,7 +1558,9 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	if cfg.APIKey == "" && !localonly.IsLocalServiceURL(cfg.BaseURL) {
 		s.cfgMu.Lock()
-		cfg.APIKey = s.llmCfg.APIKey // keep existing key if not re-entered
+		if sameLLMCredentialDestination(cfg, s.llmCfg) {
+			cfg.APIKey = s.llmCfg.APIKey
+		}
 		s.cfgMu.Unlock()
 	}
 	if cfg.APIKey == "" {
@@ -1615,22 +1626,26 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	// 见 TestConnection)。opencode zen 等强制要求 x-opencode-session 的端点，缺了它
 	// 直接 400，必须在测试路径上也带上，否则"对话通、测试 400"。
 	cfg.SessionHeaderKey = req.SessionHeaderKey
-	// API Key 解析优先级：表单输入 > 指定 profile 存的 key > 全局配置的 key。
-	// 已存 profile 的 key 不回传浏览器，所以测试已存配置时表单为空，需从 DB 取。
-	// 会话头名同理：表单未带时用已存 profile 的值兜底。
+	// Reuse an undisclosed saved key only for its original destination. Editing
+	// the endpoint, provider, or proxy requires the user to enter a new key.
 	if req.ProfileID != nil && (cfg.APIKey == "" || cfg.SessionHeaderKey == "") {
 		if p, err := s.m.pg.ProfileByID(*req.ProfileID); err == nil && p != nil {
-			if cfg.APIKey == "" {
-				cfg.APIKey = p.APIKey
-			}
-			if cfg.SessionHeaderKey == "" {
-				cfg.SessionHeaderKey = p.SessionHeaderKey
+			saved := agent.ConfigFrom(p.Format, p.Model, p.BaseURL, p.APIKey, p.Proxy)
+			if sameLLMCredentialDestination(cfg, saved) {
+				if cfg.APIKey == "" {
+					cfg.APIKey = p.APIKey
+				}
+				if cfg.SessionHeaderKey == "" {
+					cfg.SessionHeaderKey = p.SessionHeaderKey
+				}
 			}
 		}
 	}
 	if cfg.APIKey == "" && !localonly.IsLocalServiceURL(cfg.BaseURL) {
 		s.cfgMu.Lock()
-		cfg.APIKey = s.llmCfg.APIKey
+		if sameLLMCredentialDestination(cfg, s.llmCfg) {
+			cfg.APIKey = s.llmCfg.APIKey
+		}
 		s.cfgMu.Unlock()
 	}
 	if cfg.APIKey == "" {

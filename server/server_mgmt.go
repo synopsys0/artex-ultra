@@ -1975,15 +1975,29 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if p.APIKey == "" {
-			if p.ID == 0 {
-				if localonly.IsLocalServiceURL(p.BaseURL) {
-					p.APIKey = "local"
-				} else {
-					writeErr(w, 400, "remote model profile requires an API key")
-					return
-				}
-			} else if previous, err := pg.ProfileByID(p.ID); err == nil && previous != nil && previous.BaseURL != p.BaseURL {
+	}
+	if p.APIKey == "" {
+		if p.ID == 0 {
+			if localonly.IsLocalServiceURL(p.BaseURL) {
+				p.APIKey = "local"
+			} else {
+				writeErr(w, 400, "remote model profile requires an API key")
+				return
+			}
+		} else {
+			previous, err := pg.ProfileByID(p.ID)
+			if err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			if previous == nil {
+				writeErr(w, 404, errMgmtLLMProfileInvalid)
+				return
+			}
+			if !sameLLMCredentialDestination(
+				agent.ConfigFrom(p.Format, p.Model, p.BaseURL, "", p.Proxy),
+				agent.ConfigFrom(previous.Format, previous.Model, previous.BaseURL, previous.APIKey, previous.Proxy),
+			) {
 				if localonly.IsLocalServiceURL(p.BaseURL) {
 					p.APIKey = "local"
 				} else {
@@ -2173,11 +2187,15 @@ func (s *Server) pgListModels(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	// Resolve API key: form input > profile stored key.
+	// Resolve API key: form input > profile stored key for its original endpoint.
 	apiKey := strings.TrimSpace(req.APIKey)
 	if apiKey == "" && req.ProfileID != nil {
 		if p, err := s.m.pg.ProfileByID(*req.ProfileID); err == nil && p != nil {
-			apiKey = p.APIKey
+			candidate := agent.ConfigFrom(req.Provider, "", req.BaseURL, "", req.Proxy)
+			saved := agent.ConfigFrom(p.Format, p.Model, p.BaseURL, p.APIKey, p.Proxy)
+			if sameLLMCredentialDestination(candidate, saved) {
+				apiKey = p.APIKey
+			}
 		}
 	}
 	if apiKey == "" {
