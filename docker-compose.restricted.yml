@@ -66,8 +66,6 @@ services:
     network_mode: "service:firewall"
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    dns:
-      - ${ARTEX_TARGET_DNS_IP:-127.0.0.1}
     depends_on:
       firewall:
         condition: service_healthy
