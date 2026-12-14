@@ -18,6 +18,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/config"
+	"github.com/Autumn-27/artex/security/localonly"
 	"github.com/Autumn-27/artex/security/policy"
 	"github.com/Autumn-27/artex/selfupdate"
 	"github.com/Autumn-27/artex/server"
@@ -57,6 +58,17 @@ func run() int {
 	// able to dump the LLM key or DB DSN. The values stay reachable through
 	// policy.Lookup for the application itself.
 	policy.IsolateCredentials()
+	if localonly.Enabled() {
+		// Package managers launched by tools must use locally available packages.
+		// This complements endpoint checks. The engagement's network tools remain
+		// available for authorized targets.
+		_ = os.Setenv("npm_config_offline", "true")
+		_ = os.Setenv("npm_config_audit", "false")
+		_ = os.Setenv("npm_config_fund", "false")
+		_ = os.Setenv("npm_config_ignore_scripts", "true")
+		_ = os.Setenv("PIP_NO_INDEX", "1")
+		_ = os.Setenv("GOPROXY", "off")
+	}
 
 	var (
 		addr    = flag.String("addr", "127.0.0.1:8787", "HTTP listen address (default accepts local connections only; use :8787 to serve other hosts)")
@@ -64,6 +76,14 @@ func run() int {
 		proxy   = flag.String("proxy", "127.0.0.1:8788", "traffic recording proxy address (empty to disable)")
 	)
 	flag.Parse()
+	if err := localonly.RequireListener(*addr); err != nil {
+		log.Printf("[config] API listen address: %v", err)
+		return 2
+	}
+	if err := localonly.RequireListener(*proxy); err != nil {
+		log.Printf("[config] proxy listen address: %v", err)
+		return 2
+	}
 
 	// hand the build version to the server package so GET /api/health can report it
 	// to the frontend top bar.
@@ -119,7 +139,7 @@ func run() int {
 		skillDir = abs
 	}
 	log.Printf("[config] skill directory: %s", skillDir)
-	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
+	srv := server.New(ctx, mgr, skillDir, *dataDir, config.PrivateDir())
 	srv.WarnIfExposed(*addr)
 	go srv.StartIntelScheduler(ctx)
 	httpSrv := &http.Server{

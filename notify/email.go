@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/Autumn-27/artex/security/localonly"
 	"mime"
 	"net"
 	"net/smtp"
@@ -73,6 +74,9 @@ func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) (
 	}
 
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	if err := localonly.RequireLocalService(addr); err != nil {
+		return 0, Permanent(err)
+	}
 	client, err := emailDial(ctx, addr, host, implicitTLS)
 	if err != nil {
 		return 0, err

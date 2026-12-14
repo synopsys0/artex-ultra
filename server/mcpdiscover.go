@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/mcphttp"
+	"github.com/Autumn-27/artex/security/localonly"
 	"github.com/Autumn-27/artex/security/sandbox"
 	"github.com/Autumn-27/norma/mcp"
 	actool "github.com/Autumn-27/norma/tool"
@@ -43,6 +46,12 @@ func connectMCP(ctx context.Context, m *db.MCPServer) (mcpClient, error) {
 	case "stdio":
 		if m.Command == "" {
 			return nil, errors.New(errMCPStdioNoCommand)
+		}
+		if localonly.Enabled() {
+			switch filepath.Base(strings.ToLower(m.Command)) {
+			case "npx", "npm", "pnpm", "yarn":
+				return nil, errors.New("local mode requires an already installed tool-server executable")
+			}
 		}
 		if sandbox.Enabled() {
 			return nil, errors.New("stdio MCP is disabled in sandbox mode; use an explicit HTTP MCP trust boundary or ARTEX_TOOL_SANDBOX=host")

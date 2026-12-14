@@ -13,6 +13,18 @@ import (
 // server test suite so cross-package DELETE cleanup races with db/agent
 // packages are avoided when running `go test ./...`.
 func TestMain(m *testing.M) {
+	os.Setenv("ARTEX_LOCAL_ONLY", "0")
+	privateDir, err := os.MkdirTemp("", "artex-server-test-private-")
+	if err != nil {
+		os.Exit(1)
+	}
+	os.Setenv("ARTEX_PRIVATE_DIR", privateDir)
+	code := runServerTests(m)
+	_ = os.RemoveAll(privateDir)
+	os.Exit(code)
+}
+
+func runServerTests(m *testing.M) int {
 	// server.New starts the realtime notifier's background delivery loop
 	// (notifyTick) unless this env var is set. The notify integration tests
 	// drive stepRealtime/stepDigest directly (see newNotifyFixture) and only
@@ -34,16 +46,16 @@ func TestMain(m *testing.M) {
 
 	dsn, _, err := db.DSN()
 	if err != nil {
-		os.Exit(m.Run())
+		return m.Run()
 	}
 	conn, err := sql.Open("pgx", dsn)
 	if err != nil || conn.Ping() != nil {
-		os.Exit(m.Run())
+		return m.Run()
 	}
 	defer conn.Close()
 	if _, err := conn.Exec(`SELECT pg_advisory_lock(7337741002)`); err != nil {
-		os.Exit(m.Run())
+		return m.Run()
 	}
 	defer conn.Exec(`SELECT pg_advisory_unlock(7337741002)`) //nolint:errcheck
-	os.Exit(m.Run())
+	return m.Run()
 }

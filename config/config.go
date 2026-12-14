@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Autumn-27/artex/security/localonly"
 	"github.com/Autumn-27/artex/security/policy"
 )
 
@@ -118,6 +119,15 @@ func BaseDir() string {
 	return dir
 }
 
+// PrivateDir keeps signing and encryption keys outside the task workspace.
+// Local launchers set this to a dedicated directory or volume.
+func PrivateDir() string {
+	if v := strings.TrimSpace(os.Getenv("ARTEX_PRIVATE_DIR")); v != "" {
+		return v
+	}
+	return BaseDir()
+}
+
 // isGoRunDir reports whether dir is where `go run` parked its executable: under
 // the system temp dir (cache miss), or anywhere inside a Go build cache
 // (…/go-build/…, the cache-hit case — NOT under os.TempDir(), which is why the
@@ -202,16 +212,23 @@ func SkillDir() string {
 // DSN came from (for startup logging).
 func PostgresDSN() (dsn, source string, err error) {
 	if v := policy.LookupNonEmpty("ARTEX_PG_DSN"); v != "" {
-		return v, "environment variable ARTEX_PG_DSN", nil
+		return checkedDatabaseDSN(v, "environment variable ARTEX_PG_DSN")
 	}
 	db := Load().Database
 	if d := strings.TrimSpace(db.DSN); d != "" {
-		return d, fmt.Sprintf("config file %s (database.dsn)", Path()), nil
+		return checkedDatabaseDSN(d, fmt.Sprintf("config file %s (database.dsn)", Path()))
 	}
 	if db.Host != "" || db.DBName != "" || db.User != "" {
-		return db.buildDSN(), fmt.Sprintf("config file %s (database fields)", Path()), nil
+		return checkedDatabaseDSN(db.buildDSN(), fmt.Sprintf("config file %s (database fields)", Path()))
 	}
 	return "", "", fmt.Errorf("database configuration not found: environment variable ARTEX_PG_DSN is not set, and config file %s has no database (dsn or host/user/dbname) configuration. Create a config file or set the environment variable, then try again", Path())
+}
+
+func checkedDatabaseDSN(dsn, source string) (string, string, error) {
+	if err := localonly.RequireDatabaseDSN(dsn); err != nil {
+		return "", source, err
+	}
+	return dsn, source, nil
 }
 
 func (d Database) buildDSN() string {

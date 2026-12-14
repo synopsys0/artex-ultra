@@ -51,7 +51,7 @@ var localGatewayCatalog = func() []localGateway {
 // endpoints. It never scans arbitrary ports or sends API keys.
 func (s *Server) localGateways(w http.ResponseWriter, r *http.Request) {
 	gateways := localGatewayCatalog()
-	client := &http.Client{Timeout: 700 * time.Millisecond}
+	client := &http.Client{Timeout: 700 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	var wg sync.WaitGroup
 	for i := range gateways {
 		wg.Add(1)

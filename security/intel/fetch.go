@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Autumn-27/artex/security/localonly"
 	"io"
 	"net/http"
 	"net/url"
@@ -43,8 +44,12 @@ type FetchOptions struct {
 }
 
 var fetchClient = &http.Client{
-	Timeout: 30 * time.Second,
+	Timeout:   30 * time.Second,
+	Transport: localonly.GuardTransport(nil),
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if err := localonly.RequireServiceURL(req.URL.String()); err != nil {
+			return err
+		}
 		if len(via) >= 5 {
 			return errors.New("too many redirects")
 		}
@@ -124,6 +129,9 @@ func readFileLimited(path string) ([]byte, error) {
 }
 
 func fetchHTTP(ctx context.Context, rawURL, accept, authToken string) ([]byte, string, error) {
+	if err := localonly.RequireServiceURL(rawURL); err != nil {
+		return nil, "", err
+	}
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, "", fmt.Errorf("feed URL must be absolute http(s)")

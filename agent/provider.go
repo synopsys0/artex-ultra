@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/llmrec"
+	"github.com/Autumn-27/artex/security/localonly"
 	"github.com/Autumn-27/artex/security/policy"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/compaction"
@@ -145,6 +146,27 @@ func compactionConfig(windowTokens int) *compaction.Config {
 //	ARTEX_LLM_PROXY    = proxy URL        (optional; http/https/socks5)
 //	ANTHROPIC_API_KEY / OPENAI_API_KEY         = credentials
 func FromEnv() (Config, bool) {
+	if localonly.Enabled() {
+		base := strings.TrimSpace(os.Getenv("ARTEX_LLM_BASE_URL"))
+		if localonly.RequireServiceURL(base) != nil {
+			return Config{}, false
+		}
+		provider := strings.TrimSpace(os.Getenv("ARTEX_LLM_PROVIDER"))
+		if provider == "" {
+			provider = "openai"
+		}
+		model := strings.TrimSpace(os.Getenv("ARTEX_LLM_MODEL"))
+		if model == "" {
+			model = "local-model"
+		}
+		key := policy.LookupNonEmpty("ARTEX_LOCAL_LLM_API_KEY")
+		if key == "" {
+			key = "local"
+		}
+		cfg := ConfigFrom(provider, model, base, key, os.Getenv("ARTEX_LLM_PROXY"))
+		cfg.Stream = !isFalsy(os.Getenv("ARTEX_LLM_STREAM"))
+		return cfg, true
+	}
 	prov := policy.LookupNonEmpty("ARTEX_LLM_PROVIDER")
 	anthKey := policy.LookupNonEmpty("ANTHROPIC_API_KEY")
 	oaiKey := policy.LookupNonEmpty("OPENAI_API_KEY")
@@ -256,6 +278,16 @@ func (c Config) Provider() string {
 // limiter lives on the single provider instance — so planner + all workers +
 // main agent (which share this provider) are bounded by one shared rate limit.
 func (c Config) NewProvider() (llm.Provider, error) {
+	if localonly.Enabled() {
+		if err := localonly.RequireServiceURL(c.BaseURL); err != nil {
+			return nil, fmt.Errorf("llm: %w", err)
+		}
+		if c.Proxy != "" {
+			if err := localonly.RequireProxyURL(c.Proxy); err != nil {
+				return nil, fmt.Errorf("llm proxy: %w", err)
+			}
+		}
+	}
 	client, err := quotaAwareHTTPClient(c.Proxy, c.SessionHeaderKey)
 	if err != nil {
 		return nil, err
@@ -266,6 +298,11 @@ func (c Config) NewProvider() (llm.Provider, error) {
 		APIKey:     c.APIKey,
 		Model:      c.Model,
 		HTTPClient: client,
+	}
+	if localonly.Enabled() && lc.APIKey == "" {
+		// The SDK supplies public defaults for empty keys. A local gateway may
+		// ignore this placeholder, while the endpoint remains explicitly local.
+		lc.APIKey = "local"
 	}
 	// 思考开关与强度两个字段各自透传(空 = 该字段不发送)。二者解耦:
 	// 可只发 thinking.type、只发 effort、都发、或都不发。
@@ -418,7 +455,24 @@ func quotaAwareHTTPClient(proxy, sessionHeaderKey string) (*http.Client, error) 
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
 	}
-	return &http.Client{Transport: quotaAwareTransport{base: transport, sessionHeaderKey: strings.TrimSpace(sessionHeaderKey)}}, nil
+	return &http.Client{
+		Transport: quotaAwareTransport{base: localOnlyTransport{base: transport}, sessionHeaderKey: strings.TrimSpace(sessionHeaderKey)},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return fmt.Errorf("too many model redirects")
+			}
+			return localonly.RequireServiceURL(req.URL.String())
+		},
+	}, nil
+}
+
+type localOnlyTransport struct{ base http.RoundTripper }
+
+func (t localOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := localonly.RequireServiceURL(req.URL.String()); err != nil {
+		return nil, err
+	}
+	return t.base.RoundTrip(req)
 }
 
 // logTestConnection prints the raw HTTP status code(s) and response body of a

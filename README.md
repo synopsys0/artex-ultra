@@ -9,7 +9,7 @@
 <br>
 
 [![Follow on X](https://img.shields.io/badge/Follow-@dahaozi130-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/dahaozi130)
-[![GitHub](https://img.shields.io/github/stars/markmini1234/ARTEX-Ultra?style=for-the-badge&logo=github&color=181717)](https://github.com/markmini1234/ARTEX-Ultra)
+[![GitHub](https://img.shields.io/github/stars/synopsys0/artex-ultra?style=for-the-badge&logo=github&color=181717)](https://github.com/synopsys0/artex-ultra)
 [![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue?style=for-the-badge)](LICENSE)
 
 <br>
@@ -18,9 +18,9 @@ English · [한국어](README.ko.md) · [中文](README.zh.md) · [Español](REA
 
 <sub>
 
-[![ci](https://github.com/markmini1234/ARTEX-Ultra/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/markmini1234/ARTEX-Ultra/actions/workflows/ci.yml)
-[![detections](https://github.com/markmini1234/ARTEX-Ultra/actions/workflows/detections.yml/badge.svg?branch=main)](https://github.com/markmini1234/ARTEX-Ultra/actions/workflows/detections.yml)
-[![web](https://github.com/markmini1234/ARTEX-Ultra/actions/workflows/web.yml/badge.svg?branch=main)](https://github.com/markmini1234/ARTEX-Ultra/actions/workflows/web.yml)
+[![ci](https://github.com/synopsys0/artex-ultra/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/synopsys0/artex-ultra/actions/workflows/ci.yml)
+[![detections](https://github.com/synopsys0/artex-ultra/actions/workflows/detections.yml/badge.svg?branch=main)](https://github.com/synopsys0/artex-ultra/actions/workflows/detections.yml)
+[![web](https://github.com/synopsys0/artex-ultra/actions/workflows/web.yml/badge.svg?branch=main)](https://github.com/synopsys0/artex-ultra/actions/workflows/web.yml)
 
 </sub>
 
@@ -226,32 +226,48 @@ The original (Chinese UI) screens are available in [`README.zh.md`](README.zh.md
 
 ---
 
-## Quick start (Docker Compose)
+## Quick start on macOS
 
-> **Prerequisites:** Docker and Docker Compose. The database is **PostgreSQL**, brought up by compose. Exploration requires an **LLM** (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`; can also be set in the UI).
-
-> **Image:** the `artex` service in `docker-compose.yml` pulls `ghcr.io/jiwoochris/artex-global`, the image published by the global edition this repository was forked from. Ultra has not yet published its own `v*` releases, so the container image and the in-app self-update check still resolve to that upstream namespace; both move to `markmini1234/ARTEX-Ultra` once Ultra cuts its first release. The default tag is `latest`; set `ARTEX_TAG` in `.env` to pin a specific release. The original `autumn27/artex` image has been taken down from Docker Hub and is no longer used.
+Install Go, Node.js, and PostgreSQL locally. Run a local OpenAI-compatible model server such as Ollama or LM Studio if you want the agent to start immediately. You can also choose a local model from the UI after setup.
 
 ```bash
-git clone https://github.com/markmini1234/ARTEX-Ultra.git
-cd ARTEX-Ultra
-cp .env.example .env          # set POSTGRES_PASSWORD; ANTHROPIC_API_KEY is optional
-docker compose up -d          # brings up the artex image + postgres together
+git clone https://github.com/synopsys0/artex-ultra.git
+cd artex-ultra
+./install.sh
+```
+
+The macOS installer initializes a private PostgreSQL cluster on `127.0.0.1:5433`, builds this checkout, and starts the app on `127.0.0.1:8787`. The first setup token appears in the local console. All runtime data and encryption keys stay in this checkout's ignored `data/` and `.private/` directories. Set `ARTEX_LLM_BASE_URL` and `ARTEX_LLM_MODEL` to a local model, or configure a local profile in the UI. A local model does not require a cloud API key.
+
+The build fetches pinned Go and npm dependencies. It disables npm audit reports and Next.js telemetry and skips npm lifecycle scripts. The running app defaults to `ARTEX_LOCAL_ONLY=1`. In this mode model and database endpoints must be local, online update checks are blocked, and configured notification, feed, and HTTP MCP endpoints must be local. Authorized test traffic can still reach target systems. The general command tools can open network connections, so strict outbound isolation still requires an external firewall or a dedicated VM with an allowlist for the engagement. Keep company secrets out of this install until that network boundary is in place.
+
+The local mode can be disabled explicitly with `ARTEX_LOCAL_ONLY=0` for deployments that permit remote integrations. The feature code remains available. See [local Mac setup and verification](docs/local-mac.md) for the remaining limits and a network test procedure.
+
+## Docker Compose from this checkout
+
+> **Prerequisites:** Docker and Docker Compose. PostgreSQL runs in Compose. Configure a model server on your Mac or another local service before running agent tasks.
+
+> **Image:** Compose builds `artex-ultra:local` from this checkout using `Dockerfile`. It does not pull the older ARTEX application image. Base images, system packages, Go modules, npm packages, and Playwright are downloaded during the build. Review those inputs for controlled production use.
+
+```bash
+git clone https://github.com/synopsys0/artex-ultra.git
+cd artex-ultra
+cp .env.example .env          # set a unique POSTGRES_PASSWORD
+docker compose up -d --build # builds the application from this checkout
 # → open http://localhost:8787 (on first visit, set the admin password at /setup)
 #   /setup asks for the setup token printed in the startup log: docker compose logs artex | grep -F '[auth]'
 ```
 
-The image bundles common tools (ripgrep, curl, vim, npm, nmap, and more), and when brought up with compose, `./skills` and `./data` are bind-mounted to the host and survive container recreation.
+Compose keeps the database, task data, private keys, and editable skills in local Docker volumes. The application runs without root privileges and with a read-only application filesystem. Set the local model endpoint to `host.docker.internal` when the model runs on macOS.
 
 ### Other installation methods
 
 Upstream provides several methods: an install script (`./install.sh`), precompiled binaries (Releases), and a single-binary build from source. The commands and full procedure are collected in the "安装" (Installation) section of [`README.zh.md`](README.zh.md#安装) (in Chinese); the essentials are reproduced below.
 
-- **Install script:** running `./install.sh` detects/installs Docker and then lets you choose "① all-in-Docker" or "② local compile and run." "① all-in-Docker" pulls and starts the same image as the quick start above (`ghcr.io/jiwoochris/artex-global`), while "② local compile and run" builds it yourself the same way as the **single-binary build from source** below.
+- **Install script:** on macOS, `./install.sh` defaults to the local source build and private PostgreSQL cluster. The container option builds this checkout through Compose.
 - **Single-binary build from source:**
 
   ```bash
-  cd web && npm ci && npm run build:static && cd ..   # 1) static frontend build
+  cd web && NEXT_TELEMETRY_DISABLED=1 npm ci --include=dev --ignore-scripts --no-audit --no-fund && NEXT_TELEMETRY_DISABLED=1 npm run build:static && cd ..
   rm -rf server/webui/dist && mkdir -p server/webui/dist && cp -a web/out/. server/webui/dist/   # 2) sync into the embed directory (avoids nesting on rebuild)
   CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex   # 3) compile with the frontend embedded
   ./start.sh                                          # → http://localhost:8787
@@ -259,7 +275,7 @@ Upstream provides several methods: an install script (`./install.sh`), precompil
 
 > The `npm ci` in step 1) installs the devDependencies the build needs (e.g. `@tailwindcss/postcss`). If your shell has `NODE_ENV=production` set, `npm ci` skips devDependencies and the build fails with `Error: Cannot find module '@tailwindcss/postcss'`; in that case install with `npm ci --include=dev`.
 
-> Launch with `start.sh` (`start.bat` on Windows) rather than running `./artex` directly. That script is a supervisor that restarts the program based on its exit code, and it also handles the UI's "one-click update."
+> On macOS use `scripts/start-local-mac.sh`, which enables the local privacy settings and supervises the process. Online application updates remain disabled in local mode.
 
 ---
 
@@ -302,9 +318,9 @@ The output-language enforcement is **driven by a prompt directive (`langDirectiv
 There is a single admin account (`ARTEX`) whose password is created on the first visit at `/setup`. So that whoever reaches a not-yet-initialised instance first cannot claim it, the following protections apply.
 
 - **Setup token.** When the server starts without a password it prints one line `[auth] … Setup token: …` to the console (`docker compose logs artex` under Docker). `/setup` and `POST /api/auth/init` (`setup_token` field) only create the password when that value matches, and wrong attempts are rate-limited. For unattended deployments pin it with `ARTEX_SETUP_TOKEN`, or set the password directly with `ARTEX_ADMIN_PASSWORD` (8+ characters).
-- **Binds to 127.0.0.1 by default.** Both the `-addr` default of `artex` and the port publishing in `docker-compose.yml` open the loopback interface only. To reach it from other machines use `-addr :8787` or `ARTEX_BIND=0.0.0.0` in `.env`, but finish the initial setup first and prefer the reverse-proxy layout below. Starting without a password on a non-loopback address logs a warning.
+- **Local listeners.** Native local mode requires loopback addresses for the API and recording proxy. Compose publishes both ports on the Mac's loopback address. Deployments that intentionally serve other machines must explicitly turn off local mode and review their network exposure.
 - **Changing the password ends every session.** The token signing key is bound to the password hash, so tokens issued before a change (from the UI, `reset-password.sh`, or a direct DB edit) stop working within seconds. When recovering from a compromised account, also review custom tools, MCP, LLM and notification settings after changing the password.
-- **CORS.** `/api` only answers cross-origin browser calls from origins listed in `ARTEX_CORS_ORIGINS` (comma-separated). The embedded UI is same-origin, so this is normally empty; the default only allows `next dev` from `dev.sh` (`http://localhost:5173`).
+- **CORS.** In local mode, the embedded UI uses the same origin and no cross-origin browser origin is allowed by default. Development through `dev.sh` supplies its two local development origins explicitly. Other deployments may set `ARTEX_CORS_ORIGINS` to a reviewed list.
 
 ### Reverse-proxy deployment (HTTPS / expose only 443)
 
@@ -554,7 +570,7 @@ This project is provided "AS IS" without any warranty, express or implied. The o
 
 ## Project lineage
 
-- This repository: [markmini1234/ARTEX-Ultra](https://github.com/markmini1234/ARTEX-Ultra)
+- This repository: [synopsys0/artex-ultra](https://github.com/synopsys0/artex-ultra)
 - English edition it forked from: [jiwoochris/artex-global](https://github.com/jiwoochris/artex-global)
 - Original project: [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX) (upstream repository currently unreachable, checked 2026-10)
 - Original README (Chinese): [README.zh.md](README.zh.md)

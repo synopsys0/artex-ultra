@@ -28,6 +28,7 @@ import (
 	"github.com/Autumn-27/artex/llmrec"
 	"github.com/Autumn-27/artex/notify"
 	"github.com/Autumn-27/artex/report"
+	"github.com/Autumn-27/artex/security/localonly"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
@@ -445,7 +446,11 @@ func (s *Server) loadLLMConfig() (agent.Config, bool) {
 	cfg.SessionHeaderKey = p.SessionHeaderKey
 	s.applyProfileRetry(&cfg, p)
 	if cfg.APIKey == "" {
-		return cfg, false
+		if localonly.Enabled() && localonly.RequireServiceURL(cfg.BaseURL) == nil {
+			cfg.APIKey = "local"
+		} else {
+			return cfg, false
+		}
 	}
 	s.cfgMu.Lock()
 	s.llmProf = p.Name
@@ -513,6 +518,9 @@ func (s *Server) reapplyActiveProfile() {
 // web_search flag: the backend/key come from the global config, each agent decides on/off.
 func (s *Server) webSearchFor(key string) agent.WebSearchOpts {
 	o := s.m.WebSearchOpts()
+	if localonly.Enabled() {
+		o.Enabled = false
+	}
 	if a, err := s.m.pg.GetAgentByKey(key); err != nil || a == nil || !a.WebSearch {
 		o.Enabled = false
 	}
@@ -616,6 +624,10 @@ func (s *Server) loadProfileConfig(id int64) (agent.Config, bool) {
 	cfg.SessionHeaderKey = p.SessionHeaderKey
 	s.applyProfileRetry(&cfg, p)
 	if cfg.APIKey == "" {
+		if localonly.Enabled() && localonly.RequireServiceURL(cfg.BaseURL) == nil {
+			cfg.APIKey = "local"
+			return cfg, true
+		}
 		return cfg, false
 	}
 	return cfg, true
@@ -765,6 +777,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/auth/status", s.authStatus)
 	mux.HandleFunc("POST /api/auth/init", s.authInit)
 	mux.HandleFunc("POST /api/auth/login", s.authLogin)
+	mux.HandleFunc("POST /api/auth/logout", s.authLogout)
 	mux.HandleFunc("GET /api/auth/me", s.authMe)
 	mux.HandleFunc("POST /api/auth/change-password", s.authChangePassword)
 
@@ -1534,10 +1547,15 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 		}
 		cfg.ContextWindowK = k
 	}
-	if cfg.APIKey == "" {
+	if cfg.APIKey == "" && !localonly.Enabled() {
 		s.cfgMu.Lock()
 		cfg.APIKey = s.llmCfg.APIKey // keep existing key if not re-entered
 		s.cfgMu.Unlock()
+	}
+	if cfg.APIKey == "" {
+		if localonly.Enabled() && localonly.RequireServiceURL(cfg.BaseURL) == nil {
+			cfg.APIKey = "local"
+		}
 	}
 	if cfg.APIKey == "" {
 		writeErr(w, 400, "api_key required")
@@ -1610,10 +1628,15 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if cfg.APIKey == "" {
+	if cfg.APIKey == "" && !localonly.Enabled() {
 		s.cfgMu.Lock()
 		cfg.APIKey = s.llmCfg.APIKey
 		s.cfgMu.Unlock()
+	}
+	if cfg.APIKey == "" {
+		if localonly.Enabled() && localonly.RequireServiceURL(cfg.BaseURL) == nil {
+			cfg.APIKey = "local"
+		}
 	}
 	if cfg.APIKey == "" {
 		writeJSON(w, 200, map[string]any{"ok": false, "error": trMsg(errLLMTestNoAPIKey)})
@@ -4131,6 +4154,9 @@ var defaultCORSOrigins = []string{"http://localhost:5173", "http://127.0.0.1:517
 // corsAllowedOrigins builds the origin allowlist (lower-cased) from the env.
 func corsAllowedOrigins() map[string]bool {
 	list := defaultCORSOrigins
+	if localonly.Enabled() {
+		list = nil
+	}
 	if v := strings.TrimSpace(os.Getenv(corsOriginsEnv)); v != "" {
 		list = strings.Split(v, ",")
 	}
@@ -4157,6 +4183,7 @@ func corsWith(allowed map[string]bool, next http.Handler) http.Handler {
 			w.Header().Add("Vary", "Origin")
 			if allowed["*"] || allowed[strings.ToLower(origin)] {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
 				w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS")
 				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			}

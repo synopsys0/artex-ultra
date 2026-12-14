@@ -38,7 +38,7 @@ const ROLE_TONE: Record<SecurityRole, string> = {
 
 export default function UsersPage() {
   const t = useTranslations("usersPage");
-  const me = auth.getCurrentUser();
+  const [me, setMe] = React.useState(auth.getCurrentUser());
   const [users, setUsers] = React.useState<SecurityUser[]>([]);
   const [roles, setRoles] = React.useState<SecurityRole[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -63,6 +63,10 @@ export default function UsersPage() {
   }, []);
 
   React.useEffect(() => {
+    if (!me && process.env.NEXT_PUBLIC_MOCK !== "1") {
+      void api.me().then((user) => setMe({ id: "1", name: user.username, username: user.username, role: user.role, email: "", avatar: "" })).catch(() => setLoading(false));
+      return;
+    }
     if (me?.role === "admin") {
       void load();
       return;
