@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Autumn-27/artex/config"
+	"github.com/Autumn-27/artex/security/localonly"
 	"github.com/Autumn-27/artex/security/policy"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -78,16 +81,14 @@ const (
 // the old file removed so it disappears from the workspace. On first run a random
 // key is generated and persisted.
 func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
+	if err := os.MkdirAll(keyDir, 0o700); err != nil {
+		return nil, err
+	}
 	path := filepath.Join(keyDir, jwtKeyFilename)
 	// one-time migration out of the old in-workspace location.
-	if legacy := filepath.Join(dataDir, jwtKeyFilename); legacy != path {
-		if _, err := os.Stat(path); os.IsNotExist(err) {
-			if data, rerr := os.ReadFile(legacy); rerr == nil {
-				if werr := os.WriteFile(path, data, 0o600); werr == nil {
-					_ = os.Remove(legacy)
-					log.Printf("[auth] moved JWT key from %s to %s (out of the discoverable workspace)", legacy, path)
-				}
-			}
+	for _, legacy := range []string{filepath.Join(dataDir, jwtKeyFilename), filepath.Join(config.BaseDir(), jwtKeyFilename)} {
+		if err := migratePrivateFile(legacy, path); err != nil {
+			return nil, err
 		}
 	}
 	if data, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(data))) >= 32 {
@@ -516,13 +517,50 @@ func extractToken(r *http.Request) string {
 	if c, err := r.Cookie("artex_token"); err == nil && c.Value != "" {
 		return c.Value
 	}
+	if localonly.Enabled() {
+		return ""
+	}
 	return r.URL.Query().Get("token")
+}
+
+func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
+	http.SetCookie(w, &http.Cookie{Name: "artex_token", Value: token, Path: "/", MaxAge: int(jwtTTL.Seconds()), HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
+	w.Header().Set("Cache-Control", "no-store")
+}
+
+func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: "artex_token", Path: "/", MaxAge: -1, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func allowedBrowserOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if u.Scheme == scheme && strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	return corsAllowedOrigins()[strings.ToLower(origin)]
 }
 
 // requireAuth wraps h with JWT validation.
 // /api/auth/* and /api/health are exempt.
 func (s *Server) requireAuth(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !allowedBrowserOrigin(r) {
+			writeErr(w, http.StatusForbidden, "request origin is not allowed")
+			return
+		}
 		p := r.URL.Path
 		if strings.HasPrefix(p, "/api/auth/") || p == "/api/health" {
 			h.ServeHTTP(w, r)
@@ -656,6 +694,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("[auth] admin password initialised (client=%s)", clientLogID(r))
+	setSessionCookie(w, r, tok)
 	writeJSON(w, 200, map[string]any{"token": tok})
 }
 
@@ -731,6 +770,7 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		log.Printf("[auth] password changed for user %q; older tokens are invalidated (client=%s)", u.Username, clientLogID(r))
+		setSessionCookie(w, r, tok)
 		writeJSON(w, 200, map[string]any{"ok": true, "token": tok})
 		return
 	}
@@ -766,6 +806,7 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("[auth] admin password changed; all existing sessions are invalidated (client=%s)", clientLogID(r))
+	setSessionCookie(w, r, tok)
 	writeJSON(w, 200, map[string]any{"ok": true, "token": tok})
 }
 
@@ -817,6 +858,7 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.limiter().reset(key)
+		setSessionCookie(w, r, tok)
 		writeJSON(w, 200, map[string]any{"token": tok, "username": u.Username, "role": u.Role})
 		return
 	}
@@ -845,6 +887,7 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, authErrTokenGen)
 		return
 	}
+	setSessionCookie(w, r, tok)
 	writeJSON(w, 200, map[string]any{"token": tok, "username": "ARTEX", "role": "admin"})
 }
 

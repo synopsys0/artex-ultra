@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"database/sql"
@@ -17,11 +18,13 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/config"
 	pgdb "github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/enrich"
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/security/audit"
+	"github.com/Autumn-27/artex/security/localonly"
 	"github.com/Autumn-27/artex/security/policy"
 	"github.com/Autumn-27/artex/security/release"
 	"github.com/Autumn-27/artex/security/secretbox"
@@ -363,6 +366,59 @@ func (m *Manager) SetWorkers(n int) error {
 // Enrich returns the asset auto-completion engine (may be nil if init failed).
 func (m *Manager) Enrich() *enrich.Engine { return m.enrich }
 
+func migratePrivateFile(oldPath, newPath string) error {
+	if filepath.Clean(oldPath) == filepath.Clean(newPath) {
+		return nil
+	}
+	if _, err := os.Stat(newPath); err == nil {
+		legacy, err := os.ReadFile(oldPath)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		current, err := os.ReadFile(newPath)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(legacy, current) {
+			return fmt.Errorf("conflicting private keys at %s and %s", oldPath, newPath)
+		}
+		return os.Remove(oldPath)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	data, err := os.ReadFile(oldPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read existing private key: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(newPath), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(newPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("create private key destination: %w", err)
+	}
+	_, writeErr := f.Write(data)
+	closeErr := f.Close()
+	if writeErr != nil {
+		_ = os.Remove(newPath)
+		return writeErr
+	}
+	if closeErr != nil {
+		_ = os.Remove(newPath)
+		return closeErr
+	}
+	if err := os.Remove(oldPath); err != nil {
+		return fmt.Errorf("remove old private key: %w", err)
+	}
+	return nil
+}
+
 // NewManager connects to PostgreSQL and, if proxyAddr is non-empty, starts the
 // traffic-recording proxy. PostgreSQL is required (it is the single data source).
 func NewManager(dir, proxyAddr string) (*Manager, error) {
@@ -400,15 +456,44 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	// Credentials stored in settings and sec_sources are encrypted with a key that
 	// lives beside the binary, not in the database. A DB dump alone then does not
 	// reveal API keys or feed tokens.
-	secretKeyDir := filepath.Join(dir, "secrets")
+	privateDir := config.PrivateDir()
+	if err := os.MkdirAll(privateDir, 0o700); err != nil {
+		pg.Close()
+		return nil, fmt.Errorf("create private directory: %w", err)
+	}
+	secretKeyDir := filepath.Join(privateDir, "secrets")
+	if err := migratePrivateFile(filepath.Join(dir, "secrets", "secret.key"), filepath.Join(secretKeyDir, "secret.key")); err != nil {
+		pg.Close()
+		return nil, err
+	}
 	secretBox, err := secretbox.LoadOrCreateKey(secretKeyDir)
 	if err != nil {
 		pg.Close()
 		return nil, fmt.Errorf("load secret encryption key: %w", err)
 	}
 	pg.WithSecrets(secretBox)
-	releaseKeyPath := filepath.Join(dir, "release-signing.key")
-	releaseNextKeyPath := filepath.Join(dir, "release-signing.next.key")
+	if err := pg.MigrateProfileSecrets(); err != nil {
+		pg.Close()
+		return nil, fmt.Errorf("migrate model credentials: %w", err)
+	}
+	if err := pg.MigrateNotificationSecrets(); err != nil {
+		pg.Close()
+		return nil, fmt.Errorf("migrate notification credentials: %w", err)
+	}
+	if err := pg.MigrateMCPSecrets(); err != nil {
+		pg.Close()
+		return nil, fmt.Errorf("migrate tool-server credentials: %w", err)
+	}
+	releaseKeyPath := filepath.Join(privateDir, "release-signing.key")
+	releaseNextKeyPath := filepath.Join(privateDir, "release-signing.next.key")
+	if err := migratePrivateFile(filepath.Join(dir, "release-signing.key"), releaseKeyPath); err != nil {
+		pg.Close()
+		return nil, err
+	}
+	if err := migratePrivateFile(filepath.Join(dir, "release-signing.next.key"), releaseNextKeyPath); err != nil {
+		pg.Close()
+		return nil, err
+	}
 	releaseKey, err := release.LoadOrCreateKey(releaseKeyPath)
 	if err != nil {
 		pg.Close()
@@ -640,6 +725,9 @@ func (m *Manager) WebSearch() (on bool, backend, braveKey, tavilyKey, proxy stri
 // its key (so a half-configured backend never silently drops the tool at session build).
 func (m *Manager) WebSearchOpts() agent.WebSearchOpts {
 	on, backend, braveKey, tavilyKey, proxy := m.WebSearch()
+	if localonly.Enabled() {
+		return agent.WebSearchOpts{Enabled: false, Backend: backend}
+	}
 	if on && backend == "brave-free" && strings.TrimSpace(braveKey) == "" {
 		on = false
 	}

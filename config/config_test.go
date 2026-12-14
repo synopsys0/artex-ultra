@@ -6,7 +6,13 @@ import (
 	"testing"
 )
 
+func TestMain(m *testing.M) {
+	os.Setenv("ARTEX_LOCAL_ONLY", "0")
+	os.Exit(m.Run())
+}
+
 func TestPostgresDSNPrecedence(t *testing.T) {
+	t.Setenv("ARTEX_LOCAL_ONLY", "0")
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.json")
 	os.WriteFile(cfgPath, []byte(`{"database":{"host":"10.1.2.3","port":6000,"user":"u","password":"p","dbname":"d","sslmode":"require"}}`), 0o644)

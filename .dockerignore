@@ -1,10 +1,16 @@
 .git
+.env
+.env.restricted
+config.json
+*.local.env
+*.key
 **/node_modules
 web/.next
 web/out
 server/webui/dist
 /artex
 data
+.private
 *.db
 transcripts
 bench/kv

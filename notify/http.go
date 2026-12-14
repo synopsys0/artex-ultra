@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Autumn-27/artex/security/localonly"
 	"io"
 	"net"
 	"net/http"
@@ -34,6 +35,9 @@ import (
 const AllowLocalTargetsEnv = "ARTEX_NOTIFY_ALLOW_LOCAL"
 
 func allowLocalTargets() bool {
+	if localonly.Enabled() {
+		return true
+	}
 	v := strings.TrimSpace(os.Getenv(AllowLocalTargetsEnv))
 	return v == "1" || strings.EqualFold(v, "true")
 }
@@ -90,6 +94,16 @@ var notifyTransport = func() *http.Transport {
 		return &http.Transport{}
 	}
 	clone := t.Clone()
+	proxy := clone.Proxy
+	clone.Proxy = func(req *http.Request) (*url.URL, error) {
+		if localonly.Enabled() {
+			return nil, nil
+		}
+		if proxy == nil {
+			return nil, nil
+		}
+		return proxy(req)
+	}
 	clone.DialContext = (&net.Dialer{Timeout: 10 * time.Second, Control: blockInternalDial}).DialContext
 	return clone
 }()
@@ -108,6 +122,9 @@ var httpClient = &http.Client{
 	Timeout:   15 * time.Second,
 	Transport: notifyTransport,
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if err := localonly.RequireServiceURL(req.URL.String()); err != nil {
+			return err
+		}
 		if len(via) >= 5 {
 			return errors.New("리다이렉트가 너무 많습니다")
 		}
@@ -130,6 +147,9 @@ const respBodyLimit = 8 << 10
 // 错误分类是这个函数的核心职责：网络层失败与 5xx/408/429 归为「可重试」，
 // 其余 4xx 归为「永久失败」——重试一个 403 只是把同一个错误刷 3 遍日志。
 func doJSON(ctx context.Context, method, url string, headers map[string]string, payload any) ([]byte, error) {
+	if err := localonly.RequireServiceURL(url); err != nil {
+		return nil, Permanent(err)
+	}
 	var body io.Reader
 	if payload != nil {
 		raw, err := json.Marshal(payload)

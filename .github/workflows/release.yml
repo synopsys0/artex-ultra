@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version: "1.27.4"
           cache: true
       - uses: actions/download-artifact@v4
         with:
@@ -107,7 +107,7 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGE_NAMESPACE: ghcr.io/jiwoochris/artex-global
+      IMAGE_NAMESPACE: ghcr.io/synopsys0/artex-ultra
     steps:
       - uses: actions/checkout@v4 # Dockerfile 과 skills/ 를 가져온다
       - uses: actions/download-artifact@v4
@@ -135,6 +135,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
+          file: Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

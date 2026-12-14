@@ -1,0 +1,10 @@
+# Synthetic target used only by the restricted-network CI job.
+services:
+  test-target:
+    build:
+      context: .
+      dockerfile: Dockerfile.firewall
+    entrypoint: ["python3", "-m", "http.server", "8080", "--bind", "0.0.0.0"]
+    networks:
+      target:
+        ipv4_address: 172.31.250.2

@@ -25,6 +25,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/security/localonly"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/skill"
 )
@@ -911,6 +912,54 @@ func (s *Server) pgResetTool(w http.ResponseWriter, r *http.Request) {
 
 // ---------- mcp ----------
 
+const mcpSecretMask = "••••"
+
+func maskMCPEnvironment(raw json.RawMessage) json.RawMessage {
+	var env map[string]any
+	if json.Unmarshal(raw, &env) != nil {
+		return json.RawMessage(`{}`)
+	}
+	for key, value := range env {
+		if value == nil {
+			continue
+		}
+		if text, ok := value.(string); ok && text == "" {
+			continue
+		}
+		env[key] = mcpSecretMask
+	}
+	masked, _ := json.Marshal(env)
+	return masked
+}
+
+func restoreMCPEnvironment(incomingRaw, previousRaw json.RawMessage) (json.RawMessage, error) {
+	if len(incomingRaw) == 0 {
+		incomingRaw = json.RawMessage(`{}`)
+	}
+	var incoming map[string]any
+	if err := json.Unmarshal(incomingRaw, &incoming); err != nil {
+		return nil, err
+	}
+	var previous map[string]any
+	if len(previousRaw) > 0 {
+		if err := json.Unmarshal(previousRaw, &previous); err != nil {
+			return nil, err
+		}
+	}
+	for key, value := range incoming {
+		text, isString := value.(string)
+		if !isString || text != mcpSecretMask {
+			continue
+		}
+		old, ok := previous[key]
+		if !ok {
+			return nil, fmt.Errorf("masked tool-server field %q has no previous value", key)
+		}
+		incoming[key] = old
+	}
+	return json.Marshal(incoming)
+}
+
 func (s *Server) pgListMCP(w http.ResponseWriter, r *http.Request) {
 	pg := s.pg(w)
 	if pg == nil {
@@ -924,6 +973,13 @@ func (s *Server) pgListMCP(w http.ResponseWriter, r *http.Request) {
 	if ms == nil {
 		ms = []*db.MCPServer{}
 	}
+	if localonly.Enabled() {
+		for i, original := range ms {
+			masked := *original
+			masked.Env = maskMCPEnvironment(original.Env)
+			ms[i] = &masked
+		}
+	}
 	writeJSON(w, 200, map[string]any{"servers": ms})
 }
 
@@ -936,6 +992,40 @@ func (s *Server) pgSaveMCP(w http.ResponseWriter, r *http.Request) {
 	if err := decode(r, &m); err != nil {
 		writeErr(w, 400, err.Error())
 		return
+	}
+	if localonly.Enabled() {
+		if m.Transport == "http" || m.Transport == "sse" {
+			if err := localonly.RequireServiceURL(m.URL); err != nil {
+				writeErr(w, 400, err.Error())
+				return
+			}
+		}
+		var previous json.RawMessage
+		if m.ID != 0 {
+			all, err := pg.ListMCP()
+			if err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			var old *db.MCPServer
+			for _, candidate := range all {
+				if candidate.ID == m.ID {
+					old = candidate
+					break
+				}
+			}
+			if old == nil {
+				writeErr(w, 404, errMgmtMCPNotFound)
+				return
+			}
+			previous = old.Env
+		}
+		restored, err := restoreMCPEnvironment(m.Env, previous)
+		if err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		m.Env = restored
 	}
 	isNew := m.ID == 0
 	id, err := pg.SaveMCP(&m)
@@ -1878,6 +1968,25 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	p := body.LLMProfile
 	p.APIKey = body.APIKey
+	if localonly.Enabled() {
+		if err := localonly.RequireServiceURL(p.BaseURL); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		if p.Proxy != "" {
+			if err := localonly.RequireProxyURL(p.Proxy); err != nil {
+				writeErr(w, 400, err.Error())
+				return
+			}
+		}
+		if p.APIKey == "" {
+			if p.ID == 0 {
+				p.APIKey = "local"
+			} else if previous, err := pg.ProfileByID(p.ID); err == nil && previous != nil && previous.BaseURL != p.BaseURL {
+				p.APIKey = "local"
+			}
+		}
+	}
 	p.Streaming = body.Streaming == nil || *body.Streaming
 	// 输出上限:负数无意义,归零(= 不发送该字段)。字段名开关只有 Chat Completions
 	// 用得上——anthropic 与 openai-responses 各自定死了字段名,存下来只会误导后续读者,
@@ -2122,11 +2231,15 @@ func (s *Server) pgListModels(w http.ResponseWriter, r *http.Request) {
 	// Build HTTP client with optional proxy.
 	transport := &http.Transport{}
 	if p := strings.TrimSpace(req.Proxy); p != "" {
+		if err := localonly.RequireProxyURL(p); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
 		if pu, err := url.Parse(p); err == nil {
 			transport.Proxy = http.ProxyURL(pu)
 		}
 	}
-	client := &http.Client{Transport: transport, Timeout: 30 * time.Second}
+	client := &http.Client{Transport: localonly.GuardTransport(transport), Timeout: 30 * time.Second}
 
 	// Try each candidate; return the first that yields a non-empty model list.
 	var lastErr string

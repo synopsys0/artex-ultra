@@ -289,10 +289,16 @@ ON CONFLICT (agent_id, var_name) DO UPDATE
 	// visibility) on restart.
 	if _, err := d.Exec(`
 INSERT INTO mcp_servers(name, transport, command, args, env, enabled)
-VALUES ('browser', 'stdio', 'npx', $1, '{}', false)
+VALUES ('browser', 'stdio', 'playwright-mcp', $1, '{}', false)
 ON CONFLICT (name) DO NOTHING`,
-		`["@playwright/mcp","--headless"]`); err != nil {
+		`["--headless"]`); err != nil {
 		return fmt.Errorf("seed browser mcp: %w", err)
+	}
+	// Replace only the untouched legacy default, which could download code
+	// through npx during startup or tool discovery. User-edited MCPs stay put.
+	if _, err := d.Exec(`UPDATE mcp_servers SET command='playwright-mcp', args='["--headless"]'::jsonb
+WHERE name='browser' AND command='npx' AND args='["@playwright/mcp","--headless"]'::jsonb`); err != nil {
+		return fmt.Errorf("migrate browser mcp command: %w", err)
 	}
 	// NOTE: the placeholder ScopeSentry data-source MCP (empty URL + empty X-API-Key,
 	// disabled) is seeded directly in schema.sql §F so a raw `psql < schema.sql` init

@@ -33,8 +33,13 @@ export function AccountSwitcher({
   const [activeUser, setActiveUser] = useState(users[0]);
   const [pwOpen, setPwOpen] = useState(false);
 
-  function handleLogout() {
-    auth.clearToken();
+  async function handleLogout() {
+    try {
+      await auth.clearToken();
+    } catch {
+      window.alert("Sign-out failed. Please retry.");
+      return;
+    }
     window.location.href = "/login";
   }
 

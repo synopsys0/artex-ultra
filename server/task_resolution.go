@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/security/localonly"
 )
 
 type taskLLMResolution struct {
@@ -41,7 +42,7 @@ func (s *Server) resolutionFromProfile(p *db.LLMProfile, source string) taskLLMR
 		Model:     p.Model,
 		Source:    source,
 	}
-	if p.APIKey == "" {
+	if p.APIKey == "" && !(localonly.Enabled() && localonly.RequireServiceURL(p.BaseURL) == nil) {
 		result.Reason = reasonLLMProfileNoAPIKey
 		return result
 	}

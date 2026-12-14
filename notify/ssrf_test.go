@@ -21,6 +21,7 @@ import (
 // 显式把它清掉，以断言**默认拒绝**的行为。
 
 func TestMain(m *testing.M) {
+	os.Setenv("ARTEX_LOCAL_ONLY", "0")
 	// 让常规用例能连本地的假接收端；SSRF 用例会自己临时清空。
 	_ = os.Setenv(AllowLocalTargetsEnv, "1")
 	os.Exit(m.Run())

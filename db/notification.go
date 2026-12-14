@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/notify"
+	"github.com/Autumn-27/artex/security/secretbox"
 )
 
 // 本文件是 IM 推送的渠道配置与事件层。投递任务的领取与状态流转见
@@ -89,6 +90,51 @@ func scanNotificationChannel(sc interface{ Scan(...any) error }) (*NotificationC
 	return &c, nil
 }
 
+func (d *DB) notificationConfig(kind string, raw json.RawMessage, encrypt bool) (json.RawMessage, error) {
+	if d.secrets == nil {
+		return raw, nil
+	}
+	channel, ok := notify.Get(kind)
+	if !ok {
+		return raw, nil
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return nil, err
+	}
+	for _, name := range channel.SecretKeys() {
+		value, exists := cfg[name]
+		if !exists || value == nil {
+			continue
+		}
+		if encrypt {
+			if s, ok := value.(string); ok && secretbox.IsSealed(s) {
+				continue
+			}
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				return nil, err
+			}
+			sealed, err := d.SealSecret(string(encoded))
+			if err != nil {
+				return nil, err
+			}
+			cfg[name] = sealed
+		} else if stored, ok := value.(string); ok && secretbox.IsSealed(stored) {
+			plain, err := d.OpenSecret(stored)
+			if err != nil {
+				return nil, err
+			}
+			var decoded any
+			if err := json.Unmarshal([]byte(plain), &decoded); err != nil {
+				return nil, err
+			}
+			cfg[name] = decoded
+		}
+	}
+	return json.Marshal(cfg)
+}
+
 // ListNotificationChannels 返回全部渠道实例，启用的排在前面、同级按 id。
 // 排序放在 SQL 里是为了让 UI 与 dispatcher 看到同一个稳定顺序。
 func (d *DB) ListNotificationChannels(ctx context.Context) ([]*NotificationChannel, error) {
@@ -104,6 +150,10 @@ ORDER BY enabled DESC, id`)
 		if err != nil {
 			return nil, err
 		}
+		c.Config, err = d.notificationConfig(c.Kind, c.Config, false)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -116,6 +166,10 @@ func (d *DB) NotificationChannelByID(ctx context.Context, id int64) (*Notificati
 	if err == sql.ErrNoRows {
 		return nil, ErrNotificationChannelNotFound
 	}
+	if err != nil {
+		return nil, err
+	}
+	c.Config, err = d.notificationConfig(c.Kind, c.Config, false)
 	return c, err
 }
 
@@ -146,19 +200,23 @@ func (d *DB) SaveNotificationChannel(ctx context.Context, c *NotificationChannel
 	if c.Filter == nil {
 		c.Filter = json.RawMessage(`{}`)
 	}
+	storedConfig, err := d.notificationConfig(c.Kind, c.Config, true)
+	if err != nil {
+		return 0, fmt.Errorf("encrypt notification credential: %w", err)
+	}
 	enabled := c.IsEnabled()
 
 	if c.ID == 0 {
 		var id int64
 		err := d.QueryRowContext(ctx, `INSERT INTO notification_channels(name,kind,enabled,config,mode,filter,rate_per_min)
 VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-			c.Name, c.Kind, enabled, string(c.Config), c.Mode, string(c.Filter), c.RatePerMin).Scan(&id)
+			c.Name, c.Kind, enabled, string(storedConfig), c.Mode, string(c.Filter), c.RatePerMin).Scan(&id)
 		return id, err
 	}
 	res, err := d.ExecContext(ctx, `UPDATE notification_channels
 SET name=$2, kind=$3, enabled=$4, config=$5, mode=$6, filter=$7, rate_per_min=$8
 WHERE id=$1`,
-		c.ID, c.Name, c.Kind, enabled, string(c.Config), c.Mode, string(c.Filter), c.RatePerMin)
+		c.ID, c.Name, c.Kind, enabled, string(storedConfig), c.Mode, string(c.Filter), c.RatePerMin)
 	if err != nil {
 		return 0, err
 	}
@@ -166,6 +224,57 @@ WHERE id=$1`,
 		return 0, ErrNotificationChannelNotFound
 	}
 	return c.ID, nil
+}
+
+// MigrateNotificationSecrets seals legacy plaintext channel credentials while
+// preserving the JSON shape expected by the UI and delivery workers.
+func (d *DB) MigrateNotificationSecrets() error {
+	if d.secrets == nil {
+		return nil
+	}
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query(`SELECT id, kind, config FROM notification_channels`)
+	if err != nil {
+		return err
+	}
+	type item struct {
+		id   int64
+		kind string
+		raw  json.RawMessage
+	}
+	items := []item{}
+	for rows.Next() {
+		var row item
+		if err := rows.Scan(&row.id, &row.kind, &row.raw); err != nil {
+			rows.Close()
+			return err
+		}
+		items = append(items, row)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	for _, row := range items {
+		if _, err := d.notificationConfig(row.kind, row.raw, false); err != nil {
+			return fmt.Errorf("notification channel %d: %w", row.id, err)
+		}
+		sealed, err := d.notificationConfig(row.kind, row.raw, true)
+		if err != nil {
+			return err
+		}
+		if string(sealed) != string(row.raw) {
+			if _, err := tx.Exec(`UPDATE notification_channels SET config=$1 WHERE id=$2`, string(sealed), row.id); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 // SetNotificationChannelEnabled 切换启停。

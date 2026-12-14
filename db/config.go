@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Autumn-27/artex/security/localonly"
 	"time"
 )
 
@@ -118,6 +119,10 @@ func (d *DB) ActiveProfile() (*LLMProfile, error) {
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	p.APIKey, err = d.OpenSecret(p.APIKey)
 	return &p, err
 }
 
@@ -129,6 +134,10 @@ func (d *DB) ProfileByID(id int64) (*LLMProfile, error) {
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	p.APIKey, err = d.OpenSecret(p.APIKey)
 	return &p, err
 }
 
@@ -138,8 +147,12 @@ func (d *DB) ProfileByID(id int64) (*LLMProfile, error) {
 // a request, so they never enter the chain. The ordering IS the policy — callers
 // walk the slice front to back.
 func (d *DB) PoolProfiles() ([]*LLMProfile, error) {
+	where := "COALESCE(api_key,'') <> '' AND "
+	if localonly.Enabled() {
+		where = ""
+	}
 	rows, err := d.Query(`SELECT ` + profileColsKey + ` FROM llm_profiles
-WHERE COALESCE(api_key,'') <> '' AND (is_default OR NOT pool_exclude)
+WHERE ` + where + `(is_default OR NOT pool_exclude)
 ORDER BY is_default DESC, priority DESC, id ASC`)
 	if err != nil {
 		return nil, err
@@ -149,6 +162,10 @@ ORDER BY is_default DESC, priority DESC, id ASC`)
 	for rows.Next() {
 		var p LLMProfile
 		if err := scanProfile(rows, &p.APIKey, &p); err != nil {
+			return nil, err
+		}
+		p.APIKey, err = d.OpenSecret(p.APIKey)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, &p)
@@ -163,11 +180,15 @@ func (d *DB) SaveProfile(p *LLMProfile) (int64, error) {
 		hint = "…" + p.APIKey[len(p.APIKey)-4:]
 	}
 	r := p.Retry.Clamped()
+	sealedKey, err := d.SealSecret(p.APIKey)
+	if err != nil {
+		return 0, fmt.Errorf("encrypt model credential: %w", err)
+	}
 	if p.ID == 0 {
 		var id int64
 		err := d.QueryRow(`INSERT INTO llm_profiles(name,format,base_url,proxy,model,api_key,api_key_hint,rate_per_second,rate_per_minute,context_window_k,reasoning_effort,priority,pool_exclude,thinking_type,streaming,max_tokens,max_tokens_field,session_header_key,retry_connect_attempts,retry_connect_interval_ms,retry_empty_attempts,retry_empty_interval_ms,retry_stream_attempts,retry_stream_interval_ms)
 VALUES ($1,$2,NULLIF($3,''),NULLIF($4,''),$5,NULLIF($6,''),NULLIF($7,''),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
-			p.Name, p.Format, p.BaseURL, p.Proxy, p.Model, p.APIKey, hint, p.RatePerSecond, p.RatePerMinute, p.ContextWindowK, p.ReasoningEffort, p.Priority, p.PoolExclude, p.ThinkingType, p.Streaming, p.MaxTokens, p.MaxTokensField, p.SessionHeaderKey,
+			p.Name, p.Format, p.BaseURL, p.Proxy, p.Model, sealedKey, hint, p.RatePerSecond, p.RatePerMinute, p.ContextWindowK, p.ReasoningEffort, p.Priority, p.PoolExclude, p.ThinkingType, p.Streaming, p.MaxTokens, p.MaxTokensField, p.SessionHeaderKey,
 			r.Connect.Attempts, r.Connect.IntervalMS, r.Empty.Attempts, r.Empty.IntervalMS, r.Stream.Attempts, r.Stream.IntervalMS).Scan(&id)
 		return id, err
 	}
@@ -177,10 +198,59 @@ VALUES ($1,$2,NULLIF($3,''),NULLIF($4,''),$5,NULLIF($6,''),NULLIF($7,''),$8,$9,$
 			r.Connect.Attempts, r.Connect.IntervalMS, r.Empty.Attempts, r.Empty.IntervalMS, r.Stream.Attempts, r.Stream.IntervalMS, p.ID)
 		return p.ID, err
 	}
-	_, err := d.Exec(`UPDATE llm_profiles SET name=$1,format=$2,base_url=NULLIF($3,''),proxy=NULLIF($4,''),model=$5,api_key=$6,api_key_hint=$7,rate_per_second=$8,rate_per_minute=$9,context_window_k=$10,reasoning_effort=$11,priority=$12,pool_exclude=$13,thinking_type=$14,streaming=$15,max_tokens=$16,max_tokens_field=$17,session_header_key=$18,retry_connect_attempts=$19,retry_connect_interval_ms=$20,retry_empty_attempts=$21,retry_empty_interval_ms=$22,retry_stream_attempts=$23,retry_stream_interval_ms=$24 WHERE id=$25`,
-		p.Name, p.Format, p.BaseURL, p.Proxy, p.Model, p.APIKey, hint, p.RatePerSecond, p.RatePerMinute, p.ContextWindowK, p.ReasoningEffort, p.Priority, p.PoolExclude, p.ThinkingType, p.Streaming, p.MaxTokens, p.MaxTokensField, p.SessionHeaderKey,
+	_, err = d.Exec(`UPDATE llm_profiles SET name=$1,format=$2,base_url=NULLIF($3,''),proxy=NULLIF($4,''),model=$5,api_key=$6,api_key_hint=$7,rate_per_second=$8,rate_per_minute=$9,context_window_k=$10,reasoning_effort=$11,priority=$12,pool_exclude=$13,thinking_type=$14,streaming=$15,max_tokens=$16,max_tokens_field=$17,session_header_key=$18,retry_connect_attempts=$19,retry_connect_interval_ms=$20,retry_empty_attempts=$21,retry_empty_interval_ms=$22,retry_stream_attempts=$23,retry_stream_interval_ms=$24 WHERE id=$25`,
+		p.Name, p.Format, p.BaseURL, p.Proxy, p.Model, sealedKey, hint, p.RatePerSecond, p.RatePerMinute, p.ContextWindowK, p.ReasoningEffort, p.Priority, p.PoolExclude, p.ThinkingType, p.Streaming, p.MaxTokens, p.MaxTokensField, p.SessionHeaderKey,
 		r.Connect.Attempts, r.Connect.IntervalMS, r.Empty.Attempts, r.Empty.IntervalMS, r.Stream.Attempts, r.Stream.IntervalMS, p.ID)
 	return p.ID, err
+}
+
+// MigrateProfileSecrets encrypts credentials left in plaintext by older builds.
+// It runs after the encryption key has been loaded and fails closed if a stored
+// ciphertext cannot be decrypted with that key.
+func (d *DB) MigrateProfileSecrets() error {
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query(`SELECT id, COALESCE(api_key,'') FROM llm_profiles`)
+	if err != nil {
+		return err
+	}
+	type item struct {
+		id     int64
+		stored string
+	}
+	items := []item{}
+	for rows.Next() {
+		var row item
+		if err := rows.Scan(&row.id, &row.stored); err != nil {
+			rows.Close()
+			return err
+		}
+		items = append(items, row)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	for _, row := range items {
+		plain, err := d.OpenSecret(row.stored)
+		if err != nil {
+			return fmt.Errorf("model credential %d: %w", row.id, err)
+		}
+		sealed, err := d.SealSecret(plain)
+		if err != nil {
+			return err
+		}
+		if sealed != row.stored {
+			if _, err := tx.Exec(`UPDATE llm_profiles SET api_key=$1 WHERE id=$2`, sealed, row.id); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 var (
@@ -815,7 +885,7 @@ type MCPServer struct {
 	Env       json.RawMessage `json:"env"`
 	URL       string          `json:"url,omitempty"`
 	Enabled   bool            `json:"enabled"`
-	Insecure  bool            `json:"insecure"` // http: skip TLS cert verification (self-signed servers, issue #108)
+	Insecure  bool            `json:"insecure"`        // http: skip TLS cert verification (self-signed servers, issue #108)
 	Tools     []string        `json:"tools,omitempty"` // cached tool names (mcp_tools_cache)
 }
 
@@ -833,6 +903,11 @@ func (d *DB) ListMCP() ([]*MCPServer, error) {
 			return nil, err
 		}
 		m.Args, m.Env = json.RawMessage(args), json.RawMessage(env)
+		m.Env, err = d.mcpEnvironment(m.Env, false)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
 		out = append(out, &m)
 	}
 	if err := rows.Err(); err != nil {
@@ -916,15 +991,94 @@ func (d *DB) SaveMCP(m *MCPServer) (int64, error) {
 	if env == "" {
 		env = "{}"
 	}
+	sealedEnv, err := d.mcpEnvironment(json.RawMessage(env), true)
+	if err != nil {
+		return 0, fmt.Errorf("encrypt tool-server credentials: %w", err)
+	}
+	env = string(sealedEnv)
 	if m.ID == 0 {
 		var id int64
 		err := d.QueryRow(`INSERT INTO mcp_servers(name,transport,command,args,env,url,enabled,insecure) VALUES ($1,$2,NULLIF($3,''),$4,$5,NULLIF($6,''),$7,$8) RETURNING id`,
 			m.Name, m.Transport, m.Command, args, env, m.URL, m.Enabled, m.Insecure).Scan(&id)
 		return id, err
 	}
-	_, err := d.Exec(`UPDATE mcp_servers SET name=$1,transport=$2,command=NULLIF($3,''),args=$4,env=$5,url=NULLIF($6,''),enabled=$7,insecure=$8 WHERE id=$9`,
+	_, err = d.Exec(`UPDATE mcp_servers SET name=$1,transport=$2,command=NULLIF($3,''),args=$4,env=$5,url=NULLIF($6,''),enabled=$7,insecure=$8 WHERE id=$9`,
 		m.Name, m.Transport, m.Command, args, env, m.URL, m.Enabled, m.Insecure, m.ID)
 	return m.ID, err
+}
+
+func (d *DB) mcpEnvironment(raw json.RawMessage, encrypt bool) (json.RawMessage, error) {
+	if d.secrets == nil {
+		return raw, nil
+	}
+	var values map[string]any
+	if err := json.Unmarshal(raw, &values); err != nil {
+		return nil, err
+	}
+	for k, v := range values {
+		value, ok := v.(string)
+		if !ok {
+			continue
+		}
+		var err error
+		if encrypt {
+			values[k], err = d.SealSecret(value)
+		} else {
+			values[k], err = d.OpenSecret(value)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("tool-server environment %q: %w", k, err)
+		}
+	}
+	return json.Marshal(values)
+}
+
+func (d *DB) MigrateMCPSecrets() error {
+	if d.secrets == nil {
+		return nil
+	}
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query(`SELECT id, env FROM mcp_servers`)
+	if err != nil {
+		return err
+	}
+	type item struct {
+		id  int64
+		raw json.RawMessage
+	}
+	items := []item{}
+	for rows.Next() {
+		var row item
+		if err := rows.Scan(&row.id, &row.raw); err != nil {
+			rows.Close()
+			return err
+		}
+		items = append(items, row)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	for _, row := range items {
+		if _, err := d.mcpEnvironment(row.raw, false); err != nil {
+			return err
+		}
+		sealed, err := d.mcpEnvironment(row.raw, true)
+		if err != nil {
+			return err
+		}
+		if string(sealed) != string(row.raw) {
+			if _, err := tx.Exec(`UPDATE mcp_servers SET env=$1 WHERE id=$2`, string(sealed), row.id); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 func (d *DB) DeleteMCP(id int64) error {

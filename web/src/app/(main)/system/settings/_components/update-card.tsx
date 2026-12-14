@@ -44,7 +44,7 @@ export function UpdateCard() {
     code: (chunks: React.ReactNode) => <span className="font-mono">{chunks}</span>,
   };
   const [info, setInfo] = React.useState<UpdateCheck | null>(null);
-  const [checking, setChecking] = React.useState(true);
+  const [checking, setChecking] = React.useState(false);
   const [progress, setProgress] = React.useState<UpdateProgress | null>(null);
   // 与 progress 分开：暂存完成后进程就没了，SSE 会断，此时要切到轮询 /api/health。
   const [restarting, setRestarting] = React.useState(false);
@@ -72,10 +72,6 @@ export function UpdateCard() {
     },
     [t],
   );
-
-  React.useEffect(() => {
-    check(true);
-  }, [check]);
 
   // 轮询 /api/health 直到版本号变化。
   //
@@ -111,7 +107,7 @@ export function UpdateCard() {
   // 订阅更新进度。SSE 不走 Next 的 /api 重写（那层会缓冲，事件推不出来）。
   const openStream = React.useCallback(
     (fromVersion: string) => {
-      const es = new EventSource(sseUrl("/api/update/stream"));
+      const es = new EventSource(sseUrl("/api/update/stream"), { withCredentials: true });
       es.onmessage = (ev) => {
         let p: UpdateProgress;
         try {

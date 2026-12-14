@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ARTEX 설치 스크립트: ① 전부 Docker  ② 로컬 컴파일 실행
 set -euo pipefail
+umask 077
 cd "$(cd "$(dirname "$0")" && pwd)"
 
 info(){ printf '\033[36m[*]\033[0m %s\n' "$*"; }
@@ -18,13 +19,7 @@ ensure_docker(){
   warn "docker / docker compose 를 찾을 수 없습니다"
   case "$(uname -s)" in
     Linux)
-      if [ "$(ask 'Docker 를 자동으로 설치할까요? (y/n)' y)" = y ]; then
-        curl -fsSL https://get.docker.com | sh
-        sudo usermod -aG docker "$USER" || true
-        ok "Docker 설치를 완료했습니다 (사용자 그룹 변경은 다시 로그인해야 sudo 없이 적용됩니다)"
-      else
-        die "docker 를 직접 설치한 뒤 다시 실행해 주세요"
-      fi ;;
+      die "Install Docker and Compose from a trusted source before using the container option." ;;
     Darwin) die "macOS 에서는 Docker Desktop 을 설치해 주세요: https://www.docker.com/products/docker-desktop/" ;;
     *)      die "docker 를 직접 설치한 뒤 다시 실행해 주세요" ;;
   esac
@@ -35,31 +30,33 @@ install_docker(){
   ensure_docker
   if [ ! -f .env ]; then
     cp .env.example .env 2>/dev/null || true
-    local pw key
+    local pw
     pw="$(ask 'Postgres 비밀번호 (엔터를 누르면 무작위 생성)' "$(rand)")"
-    key="$(ask 'ANTHROPIC_API_KEY (비워 둬도 되며 나중에 UI 에서 설정)' '')"
     sed -i.bak "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${pw}|" .env
-    sed -i.bak "s|^ANTHROPIC_API_KEY=.*|ANTHROPIC_API_KEY=${key}|" .env
     rm -f .env.bak
     ok ".env 파일을 생성했습니다 (POSTGRES_PASSWORD 설정 완료)"
   else
     info "이미 있는 .env 파일을 그대로 사용합니다"
   fi
-  info "이미지를 받아 기동합니다…"
-  docker compose pull || true
-  if ! docker compose up -d; then
-    warn "이미지 ghcr.io/jiwoochris/artex-global 를 받거나 기동하지 못했습니다(.env 의 ARTEX_TAG 가 발행된 태그인지, 네트워크가 되는지 확인하세요)"
+  info "현재 소스에서 로컬 이미지를 빌드하고 기동합니다…"
+  if ! NEXT_TELEMETRY_DISABLED=1 npm_config_audit=false docker compose up -d --build; then
+    warn "로컬 이미지 빌드 또는 기동에 실패했습니다"
     warn "이 스크립트를 다시 실행해 \"2) 로컬 실행 (go 컴파일)\" 을 고르거나, README \"소스에서 단일 바이너리 컴파일\" 경로로 빌드할 수도 있습니다"
     die "Docker Compose(전부 Docker) 기동에 실패했습니다"
   fi
   ok "기동을 완료했습니다 → http://localhost:8787"
   info "첫 접속 시 /setup 화면에서 \"설정 토큰\"을 입력해야 관리자 비밀번호를 만들 수 있습니다"
-  info "설정 토큰 확인: docker compose logs artex | grep -F '[auth]'   (기본 게시 주소는 127.0.0.1 이며 .env 의 ARTEX_BIND 로 바꿉니다)"
+  info "설정 토큰 확인: docker compose logs artex | grep -F '[auth]'   (호스트 게시 주소는 127.0.0.1 입니다)"
   info "로그 확인: docker compose logs -f artex"
 }
 
 # ── ② 로컬 컴파일 실행 ────────────────────────────
 install_local(){
+  if [ "$(uname -s)" = Darwin ]; then
+    ./scripts/init-local-postgres.sh
+    ./scripts/build-local-mac.sh
+    exec ./scripts/start-local-mac.sh
+  fi
   echo "데이터베이스 설치 방식:"
   echo "  1) 기존 PostgreSQL 에 연결"
   echo "  2) Docker 로 PostgreSQL 하나 기동 (docker 필요)"
@@ -67,7 +64,7 @@ install_local(){
     2)
       ensure_docker
       local pw; pw="$(ask 'Postgres 비밀번호 (엔터를 누르면 무작위)' "$(rand)")"
-      docker run -d --name artex-pg -p 5432:5432 \
+      docker run -d --name artex-pg -p 127.0.0.1:5432:5432 \
         -e POSTGRES_USER=artex -e POSTGRES_PASSWORD="$pw" -e POSTGRES_DB=artex \
         -v artex-pg:/var/lib/postgresql/data postgres:16-alpine
       DB_HOST=127.0.0.1 DB_PORT=5432 DB_USER=artex DB_PASS="$pw" DB_NAME=artex DB_SSL=disable ;;
@@ -100,10 +97,12 @@ JSON
   ok "Go: $(go version)"
 
   # 프런트엔드를 내장하려면 node 로 정적 산출물을 만들어야 합니다
-  if command -v npm >/dev/null 2>&1; then
+  if [ "$(uname -s)" = Darwin ]; then
+    ./scripts/build-local-mac.sh
+  elif command -v npm >/dev/null 2>&1; then
     info "프런트엔드 정적 산출물을 빌드합니다…"
-    ( cd web && npm ci && npm run build:static )
-    rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
+    ( cd web && NEXT_TELEMETRY_DISABLED=1 npm ci --include=dev --ignore-scripts --no-audit --no-fund && NEXT_TELEMETRY_DISABLED=1 npm run build:static )
+    rm -rf server/webui/dist && mkdir -p server/webui && cp -R web/out server/webui/dist
     info "프런트엔드를 내장한 단일 바이너리를 컴파일합니다…"
     CGO_ENABLED=0 go build -tags embedui -trimpath -o artex ./cmd/artex
   else
@@ -113,7 +112,10 @@ JSON
   ok "컴파일을 완료했습니다 → ./artex"
 
   info "기동합니다… (Ctrl-C 로 종료). 기본 바인딩은 127.0.0.1:8787 이며, 첫 접속 시 아래 로그의 [auth] 설정 토큰을 /setup 화면에 입력하십시오"
-  ./artex
+  if [ "$(uname -s)" = Darwin ]; then
+    exec ./scripts/start-local-mac.sh
+  fi
+  exec ./artex
 }
 
 echo "=============================="
@@ -121,7 +123,9 @@ echo "  ARTEX 설치"
 echo "  1) 전부 Docker 설치"
 echo "  2) 로컬 실행 (go 컴파일)"
 echo "=============================="
-case "$(ask '선택' 1)" in
+default_choice=1
+[ "$(uname -s)" = Darwin ] && default_choice=2
+case "$(ask '선택' "$default_choice")" in
   1) install_docker ;;
   2) install_local ;;
   *) die "잘못된 선택입니다" ;;
