@@ -42,7 +42,7 @@ func (s *Server) resolutionFromProfile(p *db.LLMProfile, source string) taskLLMR
 		Model:     p.Model,
 		Source:    source,
 	}
-	if p.APIKey == "" && !(localonly.Enabled() && localonly.RequireServiceURL(p.BaseURL) == nil) {
+	if p.APIKey == "" && !localonly.IsLocalServiceURL(p.BaseURL) {
 		result.Reason = reasonLLMProfileNoAPIKey
 		return result
 	}

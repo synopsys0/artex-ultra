@@ -58,16 +58,17 @@ func run() int {
 	// able to dump the LLM key or DB DSN. The values stay reachable through
 	// policy.Lookup for the application itself.
 	policy.IsolateCredentials()
-	if localonly.Enabled() {
+	// Suppress unsolicited package and tool update reporting in every mode.
+	_ = os.Setenv("npm_config_audit", "false")
+	_ = os.Setenv("npm_config_fund", "false")
+	_ = os.Setenv("npm_config_update_notifier", "false")
+	_ = os.Setenv("NO_UPDATE_NOTIFIER", "1")
+	if !localonly.RemoteServicesAllowed() {
 		// Package managers launched by tools must use locally available packages.
 		// This complements endpoint checks. The engagement's network tools remain
 		// available for authorized targets.
 		_ = os.Setenv("npm_config_offline", "true")
-		_ = os.Setenv("npm_config_audit", "false")
-		_ = os.Setenv("npm_config_fund", "false")
 		_ = os.Setenv("npm_config_ignore_scripts", "true")
-		_ = os.Setenv("npm_config_update_notifier", "false")
-		_ = os.Setenv("NO_UPDATE_NOTIFIER", "1")
 		_ = os.Setenv("PIP_NO_INDEX", "1")
 		_ = os.Setenv("GOPROXY", "off")
 	}

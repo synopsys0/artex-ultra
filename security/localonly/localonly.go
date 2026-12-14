@@ -11,35 +11,51 @@ import (
 	"strings"
 )
 
-// Enabled is on by default. Set ARTEX_LOCAL_ONLY=0 explicitly for deployments
-// that permit cloud providers, external integrations, and online updates.
+// Enabled keeps local data stores and listeners on this machine by default.
 func Enabled() bool { return strings.TrimSpace(os.Getenv("ARTEX_LOCAL_ONLY")) != "0" }
+
+// RemoteServicesAllowed lets configured features use their own enable controls
+// without changing the local database and listener boundary. The macOS app sets
+// this to 1. An unset value retains the older strict offline behavior.
+func RemoteServicesAllowed() bool {
+	return !Enabled() || strings.TrimSpace(os.Getenv("ARTEX_ALLOW_REMOTE_SERVICES")) == "1"
+}
+
+// IsLocalServiceURL accepts only literal loopback destinations and the Docker
+// Desktop host bridge in a Docker deployment. It is independent of the remote
+// feature toggle so a keyless local model can be distinguished from a cloud one.
+func IsLocalServiceURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u == nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		return false
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "host.docker.internal" && os.Getenv("ARTEX_DOCKER_LOCAL") == "1" {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return true
+	}
+	return false
+}
 
 // RequireServiceURL rejects cloud endpoints for services that receive task data.
 // Literal loopback addresses and Docker Desktop's host bridge are supported.
 // The latter identifies the Mac, but operators must still verify that the
 // service listening there does not itself forward requests to a cloud provider.
 func RequireServiceURL(raw string) error {
-	if !Enabled() {
+	if RemoteServicesAllowed() {
 		return nil
 	}
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u == nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
-		return fmt.Errorf("local mode requires an absolute HTTP(S) service URL without embedded credentials")
-	}
-	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	if host == "host.docker.internal" && os.Getenv("ARTEX_DOCKER_LOCAL") == "1" {
+	if IsLocalServiceURL(raw) {
 		return nil
 	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		return nil
-	}
-	return fmt.Errorf("local mode blocks nonlocal service %q", host)
+	return fmt.Errorf("strict local mode requires a loopback service URL")
 }
 
 // RequireLocalService accepts a host and port for services such as SMTP.
 func RequireLocalService(address string) error {
-	if !Enabled() {
+	if RemoteServicesAllowed() {
 		return nil
 	}
 	host, _, err := net.SplitHostPort(address)
@@ -51,7 +67,7 @@ func RequireLocalService(address string) error {
 
 // RequireProxyURL permits an explicitly configured local HTTP or SOCKS proxy.
 func RequireProxyURL(raw string) error {
-	if !Enabled() {
+	if RemoteServicesAllowed() {
 		return nil
 	}
 	u, err := url.Parse(raw)
@@ -84,7 +100,10 @@ func RequireDatabaseDSN(raw string) error {
 			return nil
 		}
 	}
-	return RequireServiceURL("http://" + net.JoinHostPort(u.Hostname(), "1"))
+	if IsLocalServiceURL("http://" + net.JoinHostPort(u.Hostname(), "1")) {
+		return nil
+	}
+	return fmt.Errorf("local data mode requires a local PostgreSQL address")
 }
 
 // RequireListener prevents a native local deployment from accepting remote UI

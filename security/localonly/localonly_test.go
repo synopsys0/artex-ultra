@@ -8,6 +8,7 @@ import (
 
 func TestRequireServiceURL(t *testing.T) {
 	t.Setenv("ARTEX_LOCAL_ONLY", "1")
+	t.Setenv("ARTEX_ALLOW_REMOTE_SERVICES", "0")
 	t.Setenv("ARTEX_DOCKER_LOCAL", "1")
 	for _, raw := range []string{"http://127.0.0.1:11434/v1", "http://[::1]:1234/v1", "http://host.docker.internal:11434/v1"} {
 		if err := RequireServiceURL(raw); err != nil {
@@ -27,6 +28,7 @@ func TestRequireServiceURL(t *testing.T) {
 
 func TestDatabaseAndRedirectBoundary(t *testing.T) {
 	t.Setenv("ARTEX_LOCAL_ONLY", "1")
+	t.Setenv("ARTEX_ALLOW_REMOTE_SERVICES", "0")
 	t.Setenv("ARTEX_DOCKER_LOCAL", "1")
 	if err := RequireDatabaseDSN("postgres://artex:secret@127.0.0.1:5433/artex"); err != nil {
 		t.Fatal(err)
@@ -64,5 +66,22 @@ func TestNativeListenersStayOnLoopback(t *testing.T) {
 		if err := RequireListener(address); err == nil {
 			t.Errorf("accepted %q", address)
 		}
+	}
+}
+
+func TestRemoteFeatureConsentKeepsLocalDataBoundary(t *testing.T) {
+	t.Setenv("ARTEX_LOCAL_ONLY", "1")
+	t.Setenv("ARTEX_ALLOW_REMOTE_SERVICES", "1")
+	if err := RequireServiceURL("https://api.openai.com/v1"); err != nil {
+		t.Fatal(err)
+	}
+	if IsLocalServiceURL("https://api.openai.com/v1") {
+		t.Fatal("cloud service classified as local")
+	}
+	if err := RequireDatabaseDSN("postgres://user:secret@db.example.com:5432/artex"); err == nil {
+		t.Fatal("remote database accepted")
+	}
+	if err := RequireListener(":8787"); err == nil {
+		t.Fatal("nonloopback listener accepted")
 	}
 }

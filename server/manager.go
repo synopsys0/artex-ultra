@@ -725,7 +725,7 @@ func (m *Manager) WebSearch() (on bool, backend, braveKey, tavilyKey, proxy stri
 // its key (so a half-configured backend never silently drops the tool at session build).
 func (m *Manager) WebSearchOpts() agent.WebSearchOpts {
 	on, backend, braveKey, tavilyKey, proxy := m.WebSearch()
-	if localonly.Enabled() {
+	if !localonly.RemoteServicesAllowed() {
 		return agent.WebSearchOpts{Enabled: false, Backend: backend}
 	}
 	if on && backend == "brave-free" && strings.TrimSpace(braveKey) == "" {

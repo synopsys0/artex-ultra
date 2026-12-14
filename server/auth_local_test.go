@@ -27,3 +27,12 @@ func TestLocalSessionUsesHttpOnlyCookieAndRejectsURLToken(t *testing.T) {
 		t.Fatalf("cookie unavailable: %q", got)
 	}
 }
+
+func TestURLTokenRejectedWhenRemoteFeaturesAreEnabled(t *testing.T) {
+	t.Setenv("ARTEX_LOCAL_ONLY", "1")
+	t.Setenv("ARTEX_ALLOW_REMOTE_SERVICES", "1")
+	req := httptest.NewRequest(http.MethodGet, "/api/logs/stream?token=leaked", nil)
+	if got := extractToken(req); got != "" {
+		t.Fatalf("URL token accepted: %q", got)
+	}
+}

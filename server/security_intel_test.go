@@ -19,10 +19,14 @@ func TestSecurityIntelAPIEndToEnd(t *testing.T) {
 		t.Fatalf("create source status=%d body=%s", w.Code, w.Body)
 	}
 	var src struct {
-		ID int64 `json:"id"`
+		ID      int64 `json:"id"`
+		Enabled bool  `json:"enabled"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &src); err != nil || src.ID == 0 {
 		t.Fatalf("create source body=%s err=%v", w.Body, err)
+	}
+	if src.Enabled {
+		t.Fatal("new source is enabled before the user switches it on")
 	}
 	t.Cleanup(func() { _, _ = pg.Exec(`DELETE FROM sec_sources WHERE id=$1`, src.ID) })
 

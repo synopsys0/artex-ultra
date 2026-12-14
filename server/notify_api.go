@@ -236,6 +236,10 @@ func (s *Server) notifyCreateChannel(w http.ResponseWriter, r *http.Request) {
 		Mode:       db.NotifyModeRealtime,
 		RatePerMin: channel.DefaultRatePerMin(),
 	}
+	if req.Enabled == nil {
+		disabled := false
+		ch.Enabled = &disabled
+	}
 	if req.Mode != nil {
 		if !db.ValidNotifyMode(*req.Mode) {
 			writeErr(w, 400, notifyErrModeInvalid)

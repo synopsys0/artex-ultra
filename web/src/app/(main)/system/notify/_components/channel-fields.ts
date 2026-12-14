@@ -146,7 +146,7 @@ export const emptyForm = (kind: string): ChannelForm => ({
   name: "",
   kind,
   mode: "realtime",
-  enabled: true,
+  enabled: false,
   ratePerMin: "",
   config: {},
   minSeverity: "",

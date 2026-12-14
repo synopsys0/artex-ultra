@@ -47,7 +47,7 @@ func connectMCP(ctx context.Context, m *db.MCPServer) (mcpClient, error) {
 		if m.Command == "" {
 			return nil, errors.New(errMCPStdioNoCommand)
 		}
-		if localonly.Enabled() {
+		if !localonly.RemoteServicesAllowed() {
 			switch filepath.Base(strings.ToLower(m.Command)) {
 			case "npx", "npm", "pnpm", "yarn":
 				return nil, errors.New("local mode requires an already installed tool-server executable")

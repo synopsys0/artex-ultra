@@ -35,7 +35,7 @@ import (
 const AllowLocalTargetsEnv = "ARTEX_NOTIFY_ALLOW_LOCAL"
 
 func allowLocalTargets() bool {
-	if localonly.Enabled() {
+	if !localonly.RemoteServicesAllowed() {
 		return true
 	}
 	v := strings.TrimSpace(os.Getenv(AllowLocalTargetsEnv))
@@ -96,7 +96,7 @@ var notifyTransport = func() *http.Transport {
 	clone := t.Clone()
 	proxy := clone.Proxy
 	clone.Proxy = func(req *http.Request) (*url.URL, error) {
-		if localonly.Enabled() {
+		if !localonly.RemoteServicesAllowed() {
 			return nil, nil
 		}
 		if proxy == nil {

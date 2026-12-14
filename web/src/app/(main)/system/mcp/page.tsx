@@ -177,7 +177,7 @@ export default function MCPPage() {
       await api.saveMcpServer({
         ...(editing ? { id: editing.id } : {}),
         name: form.name.trim(),
-        enabled: editing ? editing.enabled : true,
+        enabled: editing ? editing.enabled : false,
         ...base,
       });
       toast.success(editing ? t("saved") : t("added"));
@@ -219,9 +219,17 @@ export default function MCPPage() {
   async function toggleEnabled(s: MCPServer) {
     try {
       await api.saveMcpServer({ ...s, enabled: !s.enabled });
-      load();
+      if (!s.enabled) {
+        try {
+          await api.refreshMcpServer(s.id);
+        } catch (e) {
+          toast.error(t("actionFailed", { msg: (e as Error).message }));
+        }
+      }
     } catch (e) {
       toast.error(t("actionFailed", { msg: (e as Error).message }));
+    } finally {
+      load();
     }
   }
 
