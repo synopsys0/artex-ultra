@@ -77,6 +77,13 @@ func RequireDatabaseDSN(raw string) error {
 	if strings.EqualFold(u.Hostname(), "postgres") && os.Getenv("ARTEX_DOCKER_LOCAL") == "1" {
 		return nil
 	}
+	if os.Getenv("ARTEX_DOCKER_LOCAL") == "1" {
+		actual := net.ParseIP(u.Hostname())
+		expected := net.ParseIP(strings.TrimSpace(os.Getenv("ARTEX_DOCKER_DB_IP")))
+		if actual != nil && expected != nil && actual.IsPrivate() && actual.Equal(expected) {
+			return nil
+		}
+	}
 	return RequireServiceURL("http://" + net.JoinHostPort(u.Hostname(), "1"))
 }
 

@@ -34,6 +34,13 @@ func TestDatabaseAndRedirectBoundary(t *testing.T) {
 	if err := RequireDatabaseDSN("postgres://artex:secret@postgres:5432/artex"); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("ARTEX_DOCKER_DB_IP", "172.31.251.2")
+	if err := RequireDatabaseDSN("postgres://artex:secret@172.31.251.2:5432/artex"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RequireDatabaseDSN("postgres://artex:secret@172.31.251.4:5432/artex"); err == nil {
+		t.Fatal("unlisted Docker database address accepted")
+	}
 	if err := RequireDatabaseDSN("postgres://artex:secret@db.example.com:5432/artex"); err == nil {
 		t.Fatal("remote database accepted")
 	}
