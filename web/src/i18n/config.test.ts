@@ -14,6 +14,7 @@ describe("i18n config", () => {
     expect(isLocale("ko")).toBe(true);
     expect(isLocale("es")).toBe(true);
     expect(isLocale("ja")).toBe(true);
+    expect(isLocale("zh")).toBe(true);
     expect(isLocale("fr")).toBe(false);
     expect(isLocale("")).toBe(false);
     expect(isLocale(null)).toBe(false);
@@ -26,6 +27,11 @@ describe("i18n config", () => {
     try {
       process.env.NEXT_PUBLIC_LOCALE = "es";
       expect(resolveLocale()).toBe("es");
+      expect(resolveLocale("ja")).toBe("ja");
+      expect(resolveLocale("zh")).toBe("zh");
+
+      process.env.NEXT_PUBLIC_LOCALE = "zh";
+      expect(resolveLocale()).toBe("zh");
 
       process.env.NEXT_PUBLIC_LOCALE = "fr";
       expect(resolveLocale()).toBe(DEFAULT_LOCALE);

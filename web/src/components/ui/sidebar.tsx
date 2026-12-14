@@ -537,7 +537,8 @@ function SidebarMenuButton({
     />
   )
 
-  if (!tooltip) {
+  // A visually hidden tooltip still captures Escape in the mobile sheet.
+  if (!tooltip || isMobile || state !== "collapsed") {
     return button
   }
 
@@ -553,7 +554,6 @@ function SidebarMenuButton({
       <TooltipContent
         side="right"
         align="center"
-        hidden={state !== "collapsed" || isMobile}
         {...tooltip}
       />
     </Tooltip>

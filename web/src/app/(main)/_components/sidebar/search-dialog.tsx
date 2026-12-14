@@ -10,7 +10,6 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
   Command,
-  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -18,85 +17,34 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import type { NavMainItem } from "@/navigation/sidebar/sidebar-items";
-import { sidebarItems } from "@/navigation/sidebar/sidebar-items";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { visibleNavigation } from "@/navigation/sidebar/navigation";
+import type { NavSubItem } from "@/navigation/sidebar/sidebar-items";
+import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 
-// 표시 문자열은 데이터에 담지 않고 nav 네임스페이스 키만 담아 둔다. 실제 라벨·헤딩은
-// 컴포넌트에서 useTranslations("nav") 로 렌더 시점에 번역한다(사이드바와 같은 메시지 원천).
-type SearchItem = {
-  id: string;
-  headingKey: string; // nav 기준 상대 키 (그룹 헤딩). 예) "group.function"
-  labelKey: string; // nav 기준 상대 키 (항목 라벨). 예) "item.dashboard"
-  fallbackLabel: string; // 메시지에 키가 없을 때 쓸 원문
-  url: string;
-  icon?: NavMainItem["icon"];
-  disabled?: boolean;
-  newTab?: boolean;
-};
-
-// 그룹 번호 → nav.group.* 키. nav-main 과 같은 매핑을 쓴다.
-const GROUP_MESSAGE_KEY: Record<number, string> = { 1: "function", 2: "system" };
-function groupHeadingKey(groupId: number): string {
-  const k = GROUP_MESSAGE_KEY[groupId];
-  return k ? `group.${k}` : `group.${groupId}`;
-}
-
-const searchItems: SearchItem[] = sidebarItems.flatMap((group) => {
-  const headingKey = groupHeadingKey(group.id);
-  return group.items.flatMap((item) => {
-    if (item.subItems) {
-      return item.subItems.map((sub) => ({
-        id: sub.id,
-        headingKey,
-        labelKey: `item.${sub.id}`,
-        fallbackLabel: sub.title,
-        url: sub.url,
-        icon: item.icon,
-        disabled: sub.disabled,
-        newTab: sub.newTab,
-      }));
-    }
-    return [
-      {
-        id: item.id,
-        headingKey,
-        labelKey: `item.${item.id}`,
-        fallbackLabel: item.title,
-        url: item.url,
-        icon: item.icon,
-        disabled: item.disabled,
-        newTab: item.newTab,
-      },
-    ];
-  });
-});
-
-function getAvailableItems(items: SearchItem[]) {
-  return items.filter((item) => !item.disabled && !item.url.includes("coming-soon"));
-}
-
-const recommendations = getAvailableItems(searchItems);
-
-function groupBy(items: SearchItem[]) {
-  const headings = [...new Set(items.map((item) => item.headingKey))];
-  return headings.map((headingKey) => ({
-    headingKey,
-    items: items.filter((item) => item.headingKey === headingKey),
-  }));
-}
-
-export function SearchDialog() {
+export function SearchDialog({ role, iconOnly = false }: { role: string; iconOnly?: boolean }) {
+  const field = React.useRef<HTMLInputElement>(null);
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const router = useRouter();
   const t = useTranslations("search");
   const tNav = useTranslations("nav");
-  const labelOf = (item: SearchItem) => (tNav.has(item.labelKey) ? tNav(item.labelKey) : item.fallbackLabel);
+  const spectrum = usePreferencesStore((s) => s.themePreset === "spectrum");
+  const sections = visibleNavigation(role, spectrum);
 
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.key === "j" && (e.metaKey || e.ctrlKey)) {
+      if (e.key.toLowerCase() === "j" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
+        if (e.repeat) return;
+        setQuery("");
         setOpen((prev) => !prev);
       }
     };
@@ -109,7 +57,7 @@ export function SearchDialog() {
     if (!value) setQuery("");
   };
 
-  const handleSelect = (item: SearchItem) => {
+  const handleSelect = (item: NavSubItem) => {
     if (item.disabled) return;
     handleOpenChange(false);
     if (item.newTab) {
@@ -119,53 +67,82 @@ export function SearchDialog() {
     }
   };
 
-  const renderGroups = (items: SearchItem[]) =>
-    groupBy(items).map(({ headingKey, items: groupItems }, index) => {
-      const heading = tNav(headingKey);
-      return (
-        <React.Fragment key={headingKey}>
-          {index > 0 && <CommandSeparator />}
-          <CommandGroup heading={heading}>
-            {groupItems.map((item) => (
-              <CommandItem
-                disabled={item.disabled}
-                key={`${headingKey}-${item.id}`}
-                value={`${heading} ${labelOf(item)}`}
-                onSelect={() => handleSelect(item)}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  {item.icon && <item.icon />}
-                  <span className="truncate">{labelOf(item)}</span>
-                </span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        </React.Fragment>
-      );
-    });
-
   return (
-    <>
-      <Button
-        onClick={() => handleOpenChange(true)}
-        variant="link"
-        className="px-0! font-normal text-muted-foreground hover:no-underline"
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button
+          variant={iconOnly ? "ghost" : "link"}
+          size={iconOnly ? "icon-sm" : "default"}
+          aria-label={t("button")}
+          aria-keyshortcuts="Meta+J Control+J"
+          aria-haspopup="dialog"
+          className={
+            iconOnly
+              ? "text-muted-foreground"
+              : "spectrum-search px-0! font-normal text-muted-foreground hover:no-underline"
+          }
+        >
+          <Search data-icon="inline-start" aria-hidden="true" />
+          {!iconOnly && (
+            <>
+              <span>{t("button")}</span>
+              <kbd className="inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-medium text-xs">
+                <span>⌘</span>J
+              </kbd>
+            </>
+          )}
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          field.current?.focus();
+        }}
+        className="spectrum-palette gap-1 p-2"
       >
-        <Search data-icon="inline-start" />
-        {t("button")}
-        <kbd className="inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-medium text-[10px]">
-          <span className="text-xs">⌘</span>J
-        </kbd>
-      </Button>
-      <CommandDialog open={open} onOpenChange={handleOpenChange}>
+        <DialogHeader className="px-2 pt-1 pb-2">
+          <DialogTitle>{t("button")}</DialogTitle>
+          <DialogDescription className="sr-only">{t("placeholder")}</DialogDescription>
+        </DialogHeader>
         <Command>
-          <CommandInput placeholder={t("placeholder")} value={query} onValueChange={setQuery} />
+          <CommandInput
+            ref={field}
+            aria-label={t("button")}
+            placeholder={t("placeholder")}
+            value={query}
+            onValueChange={setQuery}
+          />
           <CommandList>
             <CommandEmpty>{t("empty")}</CommandEmpty>
-            {query ? renderGroups(searchItems) : renderGroups(recommendations)}
+            {sections.map((section, index) => {
+              const heading = tNav(`group.${section.id}`);
+              return (
+                <React.Fragment key={section.id}>
+                  {index > 0 && <CommandSeparator />}
+                  <CommandGroup heading={heading}>
+                    {section.items
+                      .filter((item) => query || (!item.disabled && !item.url.includes("coming-soon")))
+                      .map((item) => {
+                        const name = tNav.has(`item.${item.id}`) ? tNav(`item.${item.id}`) : item.title;
+                        return (
+                          <CommandItem
+                            key={item.id}
+                            value={`${heading} ${name}`}
+                            disabled={item.disabled}
+                            onSelect={() => handleSelect(item)}
+                          >
+                            {item.icon && <item.icon aria-hidden="true" />}
+                            <span className="truncate">{name}</span>
+                          </CommandItem>
+                        );
+                      })}
+                  </CommandGroup>
+                </React.Fragment>
+              );
+            })}
           </CommandList>
         </Command>
-      </CommandDialog>
-    </>
+      </DialogContent>
+    </Dialog>
   );
 }

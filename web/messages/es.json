@@ -156,6 +156,11 @@
   },
   "nav": {
     "group": {
+      "main": "Principal",
+      "manage": "Administrar",
+      "activity": "Actividad",
+      "models": "Modelos y herramientas",
+      "oversight": "Supervisión",
       "function": "Funciones",
       "system": "Sistema"
     },
@@ -2461,6 +2466,7 @@
     }
   },
   "tasksPage": {
+    "allColumns": "Todas las columnas",
     "tab": {
       "current": "Tareas actuales",
       "archived": "Archivadas"
@@ -4179,5 +4185,42 @@
     "time": "Hora",
     "empty": "Aún no hay decisiones registradas.",
     "saved": "Política de ejecución guardada."
+  },
+  "appearance": {
+    "title": "Apariencia",
+    "description": "Los cambios se aplican de inmediato y se guardan en este navegador.",
+    "preset": "Tema",
+    "defaultPreset": "Predeterminado",
+    "mode": "Modo de color",
+    "light": "Claro",
+    "dark": "Oscuro",
+    "system": "Sistema",
+    "density": "Densidad de filas",
+    "comfortable": "Normal",
+    "compact": "Compacta",
+    "motion": "Reducir movimiento",
+    "systemMotion": "El dispositivo tiene activada la reducción de movimiento.",
+    "motionHelp": "Usa transiciones instantáneas.",
+    "wave": "Onda de color",
+    "waveHelp": "Muestra la ilustración del encabezado.",
+    "advanced": "Fuentes y diseño",
+    "font": "Fuente",
+    "fontHelp": "Las fuentes no disponibles se sustituyen por la familia Geist local.",
+    "layout": "Diseño de página",
+    "centered": "Centrado",
+    "fullWidth": "Ancho completo",
+    "navbar": "Posición del encabezado",
+    "sticky": "Fijo",
+    "scroll": "Se desplaza",
+    "sidebar": "Estilo de barra lateral",
+    "inset": "Interior",
+    "docked": "Acoplada",
+    "floating": "Flotante",
+    "collapse": "Barra lateral contraída",
+    "icon": "Iconos",
+    "offcanvas": "Oculta",
+    "classic": "Usar apariencia clásica",
+    "restore": "Restablecer",
+    "done": "Listo"
   }
 }

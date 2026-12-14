@@ -36,6 +36,14 @@ export const THEME_PRESET_OPTIONS = [
     },
   },
   {
+    label: "Spectrum",
+    value: "spectrum",
+    primary: {
+      light: "#6630c9",
+      dark: "#b99bff",
+    },
+  },
+  {
     label: "Tangerine",
     value: "tangerine",
     primary: {

@@ -156,6 +156,11 @@
   },
   "nav": {
     "group": {
+      "main": "メイン",
+      "manage": "管理",
+      "activity": "アクティビティ",
+      "models": "モデルとツール",
+      "oversight": "監督",
       "function": "機能",
       "system": "システム"
     },
@@ -2461,6 +2466,7 @@
     }
   },
   "tasksPage": {
+    "allColumns": "すべての列",
     "tab": {
       "current": "現在のタスク",
       "archived": "アーカイブ済み"
@@ -4179,5 +4185,42 @@
     "time": "日時",
     "empty": "記録された判定はまだありません。",
     "saved": "実行ポリシーを保存しました。"
+  },
+  "appearance": {
+    "title": "外観",
+    "description": "変更はすぐに反映され、このブラウザに保存されます。",
+    "preset": "テーマ",
+    "defaultPreset": "デフォルト",
+    "mode": "カラーモード",
+    "light": "ライト",
+    "dark": "ダーク",
+    "system": "システム",
+    "density": "行の密度",
+    "comfortable": "標準",
+    "compact": "コンパクト",
+    "motion": "動きを減らす",
+    "systemMotion": "デバイスの設定により動きが抑えられています。",
+    "motionHelp": "画面を瞬時に切り替えます。",
+    "wave": "カラーウェーブ",
+    "waveHelp": "ヘッダーに波の模様を表示します。",
+    "advanced": "フォントとレイアウト",
+    "font": "フォント",
+    "fontHelp": "利用できないフォントはローカルの Geist で代替します。",
+    "layout": "ページレイアウト",
+    "centered": "中央揃え",
+    "fullWidth": "全幅",
+    "navbar": "ヘッダーの位置",
+    "sticky": "固定",
+    "scroll": "スクロール",
+    "sidebar": "サイドバーのスタイル",
+    "inset": "内側",
+    "docked": "ドッキング",
+    "floating": "フローティング",
+    "collapse": "折りたたみ時の表示",
+    "icon": "アイコン",
+    "offcanvas": "非表示",
+    "classic": "従来の外観に戻す",
+    "restore": "初期設定に戻す",
+    "done": "完了"
   }
 }

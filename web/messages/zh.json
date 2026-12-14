@@ -156,6 +156,11 @@
   },
   "nav": {
     "group": {
+      "main": "主菜单",
+      "manage": "管理",
+      "activity": "活动",
+      "models": "模型与工具",
+      "oversight": "监督",
       "function": "功能",
       "system": "系统"
     },
@@ -2461,6 +2466,7 @@
     }
   },
   "tasksPage": {
+    "allColumns": "全部列",
     "tab": {
       "current": "当前任务",
       "archived": "已归档"
@@ -4179,5 +4185,42 @@
     "time": "时间",
     "empty": "暂无决策记录。",
     "saved": "运行策略已保存。"
+  },
+  "appearance": {
+    "title": "外观",
+    "description": "更改将立即生效，并保存在此浏览器中。",
+    "preset": "主题预设",
+    "defaultPreset": "默认",
+    "mode": "颜色模式",
+    "light": "浅色",
+    "dark": "深色",
+    "system": "跟随系统",
+    "density": "行密度",
+    "comfortable": "舒适",
+    "compact": "紧凑",
+    "motion": "减少动态效果",
+    "systemMotion": "您的设备已启用减少动态效果。",
+    "motionHelp": "使用即时切换效果。",
+    "wave": "色彩波纹",
+    "waveHelp": "显示页眉插画。",
+    "advanced": "字体与布局",
+    "font": "字体",
+    "fontHelp": "不可用的字体将使用本地 Geist 字体。",
+    "layout": "页面布局",
+    "centered": "居中",
+    "fullWidth": "全宽",
+    "navbar": "页眉位置",
+    "sticky": "固定顶部",
+    "scroll": "随页面滚动",
+    "sidebar": "侧边栏样式",
+    "inset": "内嵌",
+    "docked": "停靠",
+    "floating": "悬浮",
+    "collapse": "折叠侧边栏",
+    "icon": "图标",
+    "offcanvas": "隐藏",
+    "classic": "使用经典外观",
+    "restore": "恢复默认设置",
+    "done": "完成"
   }
 }

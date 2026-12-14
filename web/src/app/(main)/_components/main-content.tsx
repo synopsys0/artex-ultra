@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
 import { usePathname } from "next/navigation";
 
@@ -17,7 +17,7 @@ import { LayoutControls } from "./sidebar/layout-controls";
 import { SearchDialog } from "./sidebar/search-dialog";
 import { ThemeSwitcher } from "./sidebar/theme-switcher";
 
-// 任务详情页保持原样：它自带头部/Tabs 与内边距，这里不再叠加全局头部和 padding。
+// Task details already provide a header, tabs and padding. Skip the global header and padding here.
 function isFullBleed(pathname: string) {
   const p = (() => {
     try {
@@ -26,10 +26,17 @@ function isFullBleed(pathname: string) {
       return pathname;
     }
   })();
-  // 静态导出开了 trailingSlash，列表页自身的 pathname 是 "/function/tasks/"，
-  // 先去掉尾斜杠再判前缀，否则列表页会被误判成详情页而丢掉全局头部。
+  // Static exports add a trailing slash to /function/tasks/. Strip it before the prefix test so the list keeps
+  // its header.
   const normalized = p.replace(/\/+$/, "");
   return normalized.startsWith("/function/tasks/");
+}
+
+const DetailRole = createContext("operator");
+
+export function DetailSearch() {
+  const role = useContext(DetailRole);
+  return <SearchDialog role={role} iconOnly />;
 }
 
 export function MainContent({ children }: { children: ReactNode }) {
@@ -46,12 +53,13 @@ export function MainContent({ children }: { children: ReactNode }) {
   }, []);
 
   if (isFullBleed(pathname)) {
-    return <>{children}</>;
+    return <DetailRole.Provider value={currentUser.role}>{children}</DetailRole.Provider>;
   }
 
   return (
     <>
       <header
+        data-surface="topbar"
         className={cn(
           "flex h-12 shrink-0 items-center gap-2 border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12",
           "[html[data-navbar-style=sticky]_&]:sticky [html[data-navbar-style=sticky]_&]:top-0 [html[data-navbar-style=sticky]_&]:z-50 [html[data-navbar-style=sticky]_&]:overflow-hidden [html[data-navbar-style=sticky]_&]:rounded-t-[inherit] [html[data-navbar-style=sticky]_&]:bg-background/50 [html[data-navbar-style=sticky]_&]:backdrop-blur-md",
@@ -64,11 +72,11 @@ export function MainContent({ children }: { children: ReactNode }) {
               orientation="vertical"
               className="mx-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
             />
-            <SearchDialog />
+            <SearchDialog role={currentUser.role} />
           </div>
           <div className="flex items-center gap-2">
             {version && (
-              <span className="font-medium text-muted-foreground text-xs tabular-nums">
+              <span className="app-version font-medium text-muted-foreground text-xs tabular-nums">
                 {t("version", { version })}
               </span>
             )}
@@ -78,7 +86,11 @@ export function MainContent({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden p-4 has-data-[content-padding=false]:p-0 md:p-6 md:has-data-[content-padding=false]:p-0">
+      <div
+        data-surface="content"
+        data-screen={pathname.replace(/\/+$/, "")}
+        className="min-h-0 min-w-0 flex-1 overflow-x-hidden p-4 has-data-[content-padding=false]:p-0 md:p-6 md:has-data-[content-padding=false]:p-0"
+      >
         {children}
       </div>
     </>

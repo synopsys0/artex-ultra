@@ -28,7 +28,7 @@ export const auth = {
     }
   },
 
-  // 从 JWT payload 的 sub 字段解析当前用户，仅用于展示，不做签名验证。
+  // Read the JWT subject for display only. This does not verify the signature.
   getCurrentUser(): CurrentUser | null {
     if (process.env.NEXT_PUBLIC_MOCK !== "1") return null;
     const token = this.getToken();

@@ -6,6 +6,11 @@
 @import "../styles/presets/brutalist.css";
 @import "../styles/presets/soft-pop.css";
 @import "../styles/presets/tangerine.css";
+@import "../styles/presets/spectrum.css";
+@import "../styles/spectrum-ui.css";
+@import "../styles/spectrum-lists.css";
+@import "../styles/spectrum-findings.css";
+@import "../styles/spectrum-nav.css";
 
 @custom-variant dark (&:is(.dark *));
 

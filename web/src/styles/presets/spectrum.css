@@ -1,0 +1,87 @@
+/*
+label: Spectrum
+value: spectrum
+*/
+
+:root[data-theme-preset="spectrum"] {
+  --radius: 0.625rem;
+  --background: #f8f9fd;
+  --foreground: #131524;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --popover: #fff;
+  --popover-foreground: var(--foreground);
+  --primary: #6630c9;
+  --primary-foreground: #fff;
+  --secondary: #edecf8;
+  --secondary-foreground: #363650;
+  --muted: #edeef6;
+  --muted-foreground: #5b5d72;
+  --accent: #e9e8f7;
+  --accent-foreground: #40207e;
+  --destructive: #b32247;
+  --border: #dadce9;
+  --input: #c5c8da;
+  --ring: #3268cd;
+  --chart-1: #2263c9;
+  --chart-2: #7c3ace;
+  --chart-3: #058367;
+  --chart-4: #b1650c;
+  --chart-5: #a53b72;
+  --sidebar: #f1f2f9;
+  --sidebar-foreground: #34364a;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --s-text: var(--foreground);
+  --s-sub: var(--muted-foreground);
+  --s-violet: #6933c4;
+  --s-blue: #05659e;
+  --s-mint: #07705b;
+  --s-amber: #935008;
+  --s-red: #bb2145;
+  --s-top: #fdfdff;
+  --s-spectrum: linear-gradient(105deg, #22caff, #4359ff 33%, #9338ff 63%, #ea22e8 80%, #fc345e);
+  --s-action: linear-gradient(110deg, #5842ce, #7840e3 71%, #8b32cb);
+  --s-veil: rgb(26 28 54 / 29%);
+  --s-gutter: clamp(1rem, 3vw, 3rem);
+  --s-head: 4rem;
+  --s-art-height: clamp(7.25rem, 11.5vw, 10.75rem);
+  --s-ease: cubic-bezier(0.22, 0.72, 0.22, 1);
+}
+
+.dark:root[data-theme-preset="spectrum"] {
+  --background: #090910;
+  --foreground: #f4f4fc;
+  --card: #10111b;
+  --popover: #171823;
+  --primary: #b99bff;
+  --primary-foreground: #1b0c32;
+  --secondary: #222332;
+  --secondary-foreground: #e8e7f3;
+  --muted: #1b1c29;
+  --muted-foreground: #a1a3ba;
+  --accent: #29233f;
+  --accent-foreground: #e8deff;
+  --destructive: #ff839d;
+  --border: #292a39;
+  --input: #3c3e52;
+  --ring: #72c9ff;
+  --chart-1: #71c4ff;
+  --chart-2: #b299ff;
+  --chart-3: #64e0bf;
+  --chart-4: #f5bd66;
+  --chart-5: #f695d5;
+  --sidebar: #0d0d15;
+  --sidebar-foreground: #cccedf;
+  --s-violet: #b299ff;
+  --s-blue: #71c4ff;
+  --s-mint: #64e0bf;
+  --s-amber: #f5bd66;
+  --s-red: #ff839d;
+  --s-top: #0c0c14;
+  --s-veil: rgb(2 2 10 / 62%);
+}

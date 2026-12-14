@@ -9,25 +9,8 @@
 import { PREFERENCE_DEFAULTS, PREFERENCE_PERSISTENCE } from "@/lib/preferences/preferences-config";
 
 export function ThemeBootScript() {
-  const persistence = JSON.stringify({
-    theme_mode: PREFERENCE_PERSISTENCE.theme_mode,
-    theme_preset: PREFERENCE_PERSISTENCE.theme_preset,
-    font: PREFERENCE_PERSISTENCE.font,
-    content_layout: PREFERENCE_PERSISTENCE.content_layout,
-    navbar_style: PREFERENCE_PERSISTENCE.navbar_style,
-    sidebar_variant: PREFERENCE_PERSISTENCE.sidebar_variant,
-    sidebar_collapsible: PREFERENCE_PERSISTENCE.sidebar_collapsible,
-  });
-
-  const defaults = JSON.stringify({
-    theme_mode: PREFERENCE_DEFAULTS.theme_mode,
-    theme_preset: PREFERENCE_DEFAULTS.theme_preset,
-    font: PREFERENCE_DEFAULTS.font,
-    content_layout: PREFERENCE_DEFAULTS.content_layout,
-    navbar_style: PREFERENCE_DEFAULTS.navbar_style,
-    sidebar_variant: PREFERENCE_DEFAULTS.sidebar_variant,
-    sidebar_collapsible: PREFERENCE_DEFAULTS.sidebar_collapsible,
-  });
+  const persistence = JSON.stringify(PREFERENCE_PERSISTENCE);
+  const defaults = JSON.stringify(PREFERENCE_DEFAULTS);
 
   const code = `
     (function () {
@@ -72,6 +55,15 @@ export function ThemeBootScript() {
 
         var rawMode = readPreference("theme_mode", DEFAULTS.theme_mode);
         var rawPreset = readPreference("theme_preset", DEFAULTS.theme_preset);
+        // Apply the redesigned default once for an existing classic-theme
+        // cookie. The marker preserves a later deliberate choice of Classic.
+        if (readCookie("artex_spectrum_migrated_v1") !== "1") {
+          if (readCookie("theme_preset") === "default") {
+            rawPreset = "spectrum";
+            document.cookie = "theme_preset=spectrum; Max-Age=31536000; path=/; SameSite=Lax";
+          }
+          document.cookie = "artex_spectrum_migrated_v1=1; Max-Age=31536000; path=/; SameSite=Lax";
+        }
         var rawFont = readPreference("font", DEFAULTS.font);
         var rawContentLayout = readPreference("content_layout", DEFAULTS.content_layout);
         var rawNavbarStyle = readPreference("navbar_style", DEFAULTS.navbar_style);
@@ -100,6 +92,9 @@ export function ThemeBootScript() {
         root.setAttribute("data-sidebar-variant", sidebarVariant);
         root.setAttribute("data-sidebar-collapsible", sidebarCollapsible);
 
+        root.dataset.spectrumDensity = readPreference("spectrum_density", DEFAULTS.spectrum_density) === "compact" ? "compact" : "comfortable";
+        root.dataset.spectrumMotion = readPreference("spectrum_motion", DEFAULTS.spectrum_motion) === "reduced" ? "reduced" : "auto";
+        root.dataset.spectrumWave = readPreference("spectrum_wave", DEFAULTS.spectrum_wave) === "off" ? "off" : "on";
         root.style.colorScheme = resolvedMode === "dark" ? "dark" : "light";
 
       } catch (e) {

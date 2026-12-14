@@ -21,6 +21,7 @@ import { toast } from "sonner";
 
 import { AssetDslSearch } from "@/components/asset-dsl-search";
 import { ScopeTextEditor } from "@/components/scope-text-editor";
+import { SpectrumHeading } from "@/components/spectrum-heading";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -316,9 +317,10 @@ export default function AssetsPage() {
 
   return (
     <div className="flex h-[calc(100vh-6rem)] min-h-0 flex-col gap-4">
+      <SpectrumHeading section="assets" />
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+          <h1 className="spectrum-classic-title text-xl font-semibold tracking-tight">{t("title")}</h1>
         </div>
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground">
