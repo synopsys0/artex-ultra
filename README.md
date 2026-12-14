@@ -238,6 +238,8 @@ cd artex-ultra
 
 The macOS installer initializes a private PostgreSQL cluster on `127.0.0.1:5433`, builds this checkout, and starts the app on `127.0.0.1:8787`. The first setup token appears in the local console. All runtime data and encryption keys stay in this checkout's ignored `data/` and `.private/` directories. Set `ARTEX_LLM_BASE_URL` and `ARTEX_LLM_MODEL` to a local model, or configure a local profile in the UI. A local model does not require a cloud API key.
 
+To package a Finder application and add it to the Dock, run `./scripts/package-local-mac-app.sh --install-dock`. The app bundles ARTEX, its static UI, browser tools, and the generated neon icon. It starts a separate private PostgreSQL cluster and opens `127.0.0.1:8877`. PostgreSQL must be installed on the Mac, and AI tasks still require a local model server. The app stores its data under `~/Library/Application Support/ARTEX Ultra Local`.
+
 The build fetches pinned Go and npm dependencies. It disables npm audit reports and Next.js telemetry and skips npm lifecycle scripts. The running app defaults to `ARTEX_LOCAL_ONLY=1`. In this mode model and database endpoints must be local, online update checks are blocked, and configured notification, feed, and HTTP MCP endpoints must be local. Authorized test traffic can still reach target systems. The general command tools can open network connections, so strict outbound isolation still requires an external firewall or a dedicated VM with an allowlist for the engagement. Keep company secrets out of this install until that network boundary is in place.
 
 The local mode can be disabled explicitly with `ARTEX_LOCAL_ONLY=0` for deployments that permit remote integrations. The feature code remains available. See [local Mac setup and verification](docs/local-mac.md) for the remaining limits and a network test procedure.
@@ -258,6 +260,8 @@ docker compose up -d --build # builds the application from this checkout
 ```
 
 Compose keeps the database, task data, private keys, and editable skills in local Docker volumes. The application runs without root privileges and with a read-only application filesystem. Set the local model endpoint to `host.docker.internal` when the model runs on macOS.
+
+For engagements that need a network allowlist, use `docker-compose.restricted.yml`. Set `ARTEX_TARGET_CIDRS` to the authorized target IP ranges for that engagement before starting it. The application shares a network namespace with a firewall service that must become healthy before ARTEX starts. The database stays on an internal Docker network. See [restricted container operation](docs/local-mac.md#restricted-container-operation) for the exact setup and DNS limits.
 
 ### Other installation methods
 

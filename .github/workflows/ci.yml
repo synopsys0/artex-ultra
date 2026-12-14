@@ -82,15 +82,21 @@ jobs:
           ARTEX_PG_DSN: postgres://artex:artex@localhost:5432/artex?sslmode=disable
         run: go test ./${{ matrix.pkg }}/ -count=1
 
-  docker-local-build:
+  restricted-network:
     runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: local-ci-only
+      ARTEX_TARGET_CIDRS: 172.31.250.2/32
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Build local image without publishing
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile
-          platforms: linux/amd64
-          push: false
+      - name: Validate firewall input
+        run: python3 -I scripts/test_restricted_firewall.py
+      - name: Build and start restricted stack
+        run: docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml up -d --build --wait
+      - name: Verify target access and blocked external IP
+        run: |
+          docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml exec -T artex curl --fail --silent http://172.31.250.2:8080/ >/dev/null
+          docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml exec -T artex sh -c 'if curl --noproxy "*" --connect-timeout 2 --max-time 3 --silent http://1.1.1.1/ >/dev/null; then exit 1; fi'
+      - name: Stop restricted stack
+        if: always()
+        run: docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml down -v

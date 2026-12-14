@@ -1,5 +1,6 @@
 .git
 .env
+.env.restricted
 config.json
 *.local.env
 *.key
