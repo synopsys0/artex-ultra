@@ -14,8 +14,10 @@ def command(*args):
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
 
 
-def networks(raw):
+def networks(raw, required=True):
     values = [v for v in re.split(r"[\s,]+", raw.strip()) if v]
+    if not values and not required:
+        return []
     if not values or len(values) > 128:
         raise ValueError("ARTEX_TARGET_CIDRS requires 1 to 128 target ranges")
     result = []
@@ -52,6 +54,7 @@ def add_destination(address, port=None):
 
 def configure():
     allowed = networks(os.environ.get("ARTEX_TARGET_CIDRS", ""))
+    services = networks(os.environ.get("ARTEX_SERVICE_CIDRS", ""), required=False)
     database = ipaddress.ip_address(os.environ.get("ARTEX_DB_IP", ""))
     if not database.is_private:
         raise ValueError("the database must have a private address")
@@ -71,7 +74,7 @@ def configure():
     add_destination(database, 5432)
     if model.version == 4:
         add_destination(model, model_port)
-    for target in allowed:
+    for target in [*allowed, *services]:
         if target.version == 4:
             add_destination(target)
     if resolver is not None:
@@ -90,14 +93,14 @@ def configure():
         add_destination(ipaddress.ip_address("::1"))
         if model.version == 6:
             add_destination(model, model_port)
-        for target in allowed:
+        for target in [*allowed, *services]:
             if target.version == 6:
                 add_destination(target)
         if resolver is not None and resolver.version == 6:
             for protocol in ["udp", "tcp"]:
                 command("ip6tables", "-A", "OUTPUT", "-d", str(resolver), "-p", protocol, "--dport", "53", "-j", "ACCEPT")
     elif pathlib.Path("/proc/net/if_inet6").exists():
-        if any(target.version == 6 for target in allowed):
+        if any(target.version == 6 for target in [*allowed, *services]):
             raise RuntimeError("IPv6 target ranges require ip6tables support")
         interfaces = pathlib.Path("/proc/net/if_inet6").read_text().splitlines()
         if any(line.split()[-1] != "lo" for line in interfaces):

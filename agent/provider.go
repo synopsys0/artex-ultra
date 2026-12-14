@@ -146,11 +146,8 @@ func compactionConfig(windowTokens int) *compaction.Config {
 //	ARTEX_LLM_PROXY    = proxy URL        (optional; http/https/socks5)
 //	ANTHROPIC_API_KEY / OPENAI_API_KEY         = credentials
 func FromEnv() (Config, bool) {
-	if localonly.Enabled() {
-		base := strings.TrimSpace(os.Getenv("ARTEX_LLM_BASE_URL"))
-		if localonly.RequireServiceURL(base) != nil {
-			return Config{}, false
-		}
+	base := strings.TrimSpace(os.Getenv("ARTEX_LLM_BASE_URL"))
+	if localonly.Enabled() && localonly.IsLocalServiceURL(base) {
 		provider := strings.TrimSpace(os.Getenv("ARTEX_LLM_PROVIDER"))
 		if provider == "" {
 			provider = "openai"
@@ -167,7 +164,16 @@ func FromEnv() (Config, bool) {
 		cfg.Stream = !isFalsy(os.Getenv("ARTEX_LLM_STREAM"))
 		return cfg, true
 	}
+	if localonly.Enabled() && !localonly.RemoteServicesAllowed() {
+		return Config{}, false
+	}
 	prov := policy.LookupNonEmpty("ARTEX_LLM_PROVIDER")
+	// A cloud credential can be present for unrelated programs. In the local
+	// deployment require an explicit provider choice before env configuration
+	// can activate a remote model on startup.
+	if localonly.Enabled() && prov == "" {
+		return Config{}, false
+	}
 	anthKey := policy.LookupNonEmpty("ANTHROPIC_API_KEY")
 	oaiKey := policy.LookupNonEmpty("OPENAI_API_KEY")
 
@@ -299,7 +305,7 @@ func (c Config) NewProvider() (llm.Provider, error) {
 		Model:      c.Model,
 		HTTPClient: client,
 	}
-	if localonly.Enabled() && lc.APIKey == "" {
+	if localonly.IsLocalServiceURL(c.BaseURL) && lc.APIKey == "" {
 		// The SDK supplies public defaults for empty keys. A local gateway may
 		// ignore this placeholder, while the endpoint remains explicitly local.
 		lc.APIKey = "local"

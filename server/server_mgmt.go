@@ -973,12 +973,10 @@ func (s *Server) pgListMCP(w http.ResponseWriter, r *http.Request) {
 	if ms == nil {
 		ms = []*db.MCPServer{}
 	}
-	if localonly.Enabled() {
-		for i, original := range ms {
-			masked := *original
-			masked.Env = maskMCPEnvironment(original.Env)
-			ms[i] = &masked
-		}
+	for i, original := range ms {
+		masked := *original
+		masked.Env = maskMCPEnvironment(original.Env)
+		ms[i] = &masked
 	}
 	writeJSON(w, 200, map[string]any{"servers": ms})
 }
@@ -993,40 +991,38 @@ func (s *Server) pgSaveMCP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	if localonly.Enabled() {
-		if m.Transport == "http" || m.Transport == "sse" {
-			if err := localonly.RequireServiceURL(m.URL); err != nil {
-				writeErr(w, 400, err.Error())
-				return
-			}
-		}
-		var previous json.RawMessage
-		if m.ID != 0 {
-			all, err := pg.ListMCP()
-			if err != nil {
-				writeErr(w, 500, err.Error())
-				return
-			}
-			var old *db.MCPServer
-			for _, candidate := range all {
-				if candidate.ID == m.ID {
-					old = candidate
-					break
-				}
-			}
-			if old == nil {
-				writeErr(w, 404, errMgmtMCPNotFound)
-				return
-			}
-			previous = old.Env
-		}
-		restored, err := restoreMCPEnvironment(m.Env, previous)
-		if err != nil {
+	if m.Transport == "http" || m.Transport == "sse" {
+		if err := localonly.RequireServiceURL(m.URL); err != nil {
 			writeErr(w, 400, err.Error())
 			return
 		}
-		m.Env = restored
 	}
+	var previous json.RawMessage
+	if m.ID != 0 {
+		all, err := pg.ListMCP()
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		var old *db.MCPServer
+		for _, candidate := range all {
+			if candidate.ID == m.ID {
+				old = candidate
+				break
+			}
+		}
+		if old == nil {
+			writeErr(w, 404, errMgmtMCPNotFound)
+			return
+		}
+		previous = old.Env
+	}
+	restored, err := restoreMCPEnvironment(m.Env, previous)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	m.Env = restored
 	isNew := m.ID == 0
 	id, err := pg.SaveMCP(&m)
 	if err != nil {
@@ -1981,9 +1977,19 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		if p.APIKey == "" {
 			if p.ID == 0 {
-				p.APIKey = "local"
+				if localonly.IsLocalServiceURL(p.BaseURL) {
+					p.APIKey = "local"
+				} else {
+					writeErr(w, 400, "remote model profile requires an API key")
+					return
+				}
 			} else if previous, err := pg.ProfileByID(p.ID); err == nil && previous != nil && previous.BaseURL != p.BaseURL {
-				p.APIKey = "local"
+				if localonly.IsLocalServiceURL(p.BaseURL) {
+					p.APIKey = "local"
+				} else {
+					writeErr(w, 400, "re-enter the API key when changing a remote model endpoint")
+					return
+				}
 			}
 		}
 	}

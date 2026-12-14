@@ -446,7 +446,7 @@ func (s *Server) loadLLMConfig() (agent.Config, bool) {
 	cfg.SessionHeaderKey = p.SessionHeaderKey
 	s.applyProfileRetry(&cfg, p)
 	if cfg.APIKey == "" {
-		if localonly.Enabled() && localonly.RequireServiceURL(cfg.BaseURL) == nil {
+		if localonly.IsLocalServiceURL(cfg.BaseURL) {
 			cfg.APIKey = "local"
 		} else {
 			return cfg, false
@@ -518,7 +518,7 @@ func (s *Server) reapplyActiveProfile() {
 // web_search flag: the backend/key come from the global config, each agent decides on/off.
 func (s *Server) webSearchFor(key string) agent.WebSearchOpts {
 	o := s.m.WebSearchOpts()
-	if localonly.Enabled() {
+	if !localonly.RemoteServicesAllowed() {
 		o.Enabled = false
 	}
 	if a, err := s.m.pg.GetAgentByKey(key); err != nil || a == nil || !a.WebSearch {
@@ -624,7 +624,7 @@ func (s *Server) loadProfileConfig(id int64) (agent.Config, bool) {
 	cfg.SessionHeaderKey = p.SessionHeaderKey
 	s.applyProfileRetry(&cfg, p)
 	if cfg.APIKey == "" {
-		if localonly.Enabled() && localonly.RequireServiceURL(cfg.BaseURL) == nil {
+		if localonly.IsLocalServiceURL(cfg.BaseURL) {
 			cfg.APIKey = "local"
 			return cfg, true
 		}
@@ -1547,13 +1547,13 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 		}
 		cfg.ContextWindowK = k
 	}
-	if cfg.APIKey == "" && !localonly.Enabled() {
+	if cfg.APIKey == "" && !localonly.IsLocalServiceURL(cfg.BaseURL) {
 		s.cfgMu.Lock()
 		cfg.APIKey = s.llmCfg.APIKey // keep existing key if not re-entered
 		s.cfgMu.Unlock()
 	}
 	if cfg.APIKey == "" {
-		if localonly.Enabled() && localonly.RequireServiceURL(cfg.BaseURL) == nil {
+		if localonly.IsLocalServiceURL(cfg.BaseURL) {
 			cfg.APIKey = "local"
 		}
 	}
@@ -1628,13 +1628,13 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if cfg.APIKey == "" && !localonly.Enabled() {
+	if cfg.APIKey == "" && !localonly.IsLocalServiceURL(cfg.BaseURL) {
 		s.cfgMu.Lock()
 		cfg.APIKey = s.llmCfg.APIKey
 		s.cfgMu.Unlock()
 	}
 	if cfg.APIKey == "" {
-		if localonly.Enabled() && localonly.RequireServiceURL(cfg.BaseURL) == nil {
+		if localonly.IsLocalServiceURL(cfg.BaseURL) {
 			cfg.APIKey = "local"
 		}
 	}

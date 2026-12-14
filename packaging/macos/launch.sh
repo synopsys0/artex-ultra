@@ -13,15 +13,14 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$resources/browser-tools/node_modu
 export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8
 export ARTEX_LOCAL_ONLY=1
+export ARTEX_ALLOW_REMOTE_SERVICES="${ARTEX_ALLOW_REMOTE_SERVICES:-1}"
 export ARTEX_DOCKER_LOCAL=0
 export ARTEX_PRIVATE_DIR="$support/private"
 export ARTEX_SKILL_DIR="$support/skills"
 export PLAYWRIGHT_BROWSERS_PATH="$resources/playwright"
 export NO_UPDATE_NOTIFIER=1
-export npm_config_offline=true
 export npm_config_audit=false
 export npm_config_fund=false
-export npm_config_ignore_scripts=true
 export npm_config_update_notifier=false
 ARTEX_SETUP_TOKEN="$(openssl rand -hex 16)"
 export ARTEX_SETUP_TOKEN

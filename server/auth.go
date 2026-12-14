@@ -19,7 +19,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/Autumn-27/artex/config"
-	"github.com/Autumn-27/artex/security/localonly"
 	"github.com/Autumn-27/artex/security/policy"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -509,7 +508,7 @@ func (s *Server) WarnIfExposed(addr string) {
 }
 
 // extractToken reads the JWT from Authorization: Bearer header,
-// artex_token cookie, or ?token= query param (for SSE connections).
+// artex_token cookie. Event streams use the HttpOnly cookie too.
 func extractToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return strings.TrimPrefix(h, "Bearer ")
@@ -517,10 +516,7 @@ func extractToken(r *http.Request) string {
 	if c, err := r.Cookie("artex_token"); err == nil && c.Value != "" {
 		return c.Value
 	}
-	if localonly.Enabled() {
-		return ""
-	}
-	return r.URL.Query().Get("token")
+	return ""
 }
 
 func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {

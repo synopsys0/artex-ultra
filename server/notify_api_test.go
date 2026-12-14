@@ -141,6 +141,9 @@ func (f *notifyFixture) deliver(t *testing.T, chID int64, baseURL string) {
 // createChannel 通过 HTTP 接口建渠道，顺带覆盖接口自身的校验路径。
 func (f *notifyFixture) createChannel(t *testing.T, payload map[string]any) int64 {
 	t.Helper()
+	if _, set := payload["enabled"]; !set {
+		payload["enabled"] = true
+	}
 	raw, _ := json.Marshal(payload)
 	r := f.request("POST", "/api/notify/channels", string(raw))
 	if r.Code != 200 {
@@ -263,6 +266,21 @@ func TestNotifyEndToEndRealtimeDelivery(t *testing.T) {
 	}
 	if pending != 0 {
 		t.Fatalf("投递后仍有 %d 条未标记 sent", pending)
+	}
+}
+
+func TestNewNotificationChannelNeedsEnableToggle(t *testing.T) {
+	f := newNotifyFixture(t)
+	hook := newFakeWebhook(t)
+	r := f.request(http.MethodPost, "/api/notify/channels", fmt.Sprintf(`{"name":"opt-in-channel","kind":"webhook","config":{"url":%q}}`, hook.URL))
+	if r.Code != http.StatusOK {
+		t.Fatalf("create channel status=%d body=%s", r.Code, r.Body)
+	}
+	var created struct { ID int64 `json:"id"` }
+	if err := json.Unmarshal(r.Body.Bytes(), &created); err != nil { t.Fatal(err) }
+	t.Cleanup(func() { _, _ = f.pg.Exec(`DELETE FROM notification_channels WHERE id=$1`, created.ID) })
+	if f.channel(t, created.ID).IsEnabled() {
+		t.Fatal("new channel sends notifications before its enable toggle is used")
 	}
 }
 

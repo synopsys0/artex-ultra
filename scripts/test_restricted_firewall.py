@@ -21,6 +21,9 @@ class RestrictedFirewallTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 firewall.networks(value)
 
+    def test_service_ranges_are_optional(self):
+        self.assertEqual(firewall.networks("", required=False), [])
+
 
 if __name__ == "__main__":
     unittest.main()

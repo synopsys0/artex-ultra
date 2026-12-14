@@ -35,7 +35,7 @@ import (
 const AllowLocalTargetsEnv = "ARTEX_NOTIFY_ALLOW_LOCAL"
 
 func allowLocalTargets() bool {
-	if localonly.Enabled() {
+	if !localonly.RemoteServicesAllowed() {
 		return true
 	}
 	v := strings.TrimSpace(os.Getenv(AllowLocalTargetsEnv))

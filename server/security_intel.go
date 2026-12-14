@@ -53,7 +53,7 @@ func (s *Server) secCreateSource(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad json: "+err.Error())
 		return
 	}
-	enabled := true
+	enabled := false
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
