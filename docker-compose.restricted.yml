@@ -70,6 +70,7 @@ services:
     environment:
       ARTEX_LOCAL_ONLY: "1"
       ARTEX_DOCKER_LOCAL: "1"
+      ARTEX_DOCKER_DB_IP: ${ARTEX_DB_IP:-172.31.251.2}
       ARTEX_PG_DSN: postgres://artex:${POSTGRES_PASSWORD}@${ARTEX_DB_IP:-172.31.251.2}:5432/artex?sslmode=disable
       ARTEX_PRIVATE_DIR: /app/private
       ARTEX_LLM_PROVIDER: ${ARTEX_LLM_PROVIDER:-openai}
