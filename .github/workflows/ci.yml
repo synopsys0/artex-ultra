@@ -92,11 +92,16 @@ jobs:
       - name: Validate firewall input
         run: python3 -I scripts/test_restricted_firewall.py
       - name: Build and start restricted stack
-        run: docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml up -d --build --wait
+        run: docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml up -d --build --wait --wait-timeout 90
       - name: Verify target access and blocked external IP
         run: |
           docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml exec -T artex curl --fail --silent http://172.31.250.2:8080/ >/dev/null
           docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml exec -T artex sh -c 'if curl --noproxy "*" --connect-timeout 2 --max-time 3 --silent http://1.1.1.1/ >/dev/null; then exit 1; fi'
       - name: Stop restricted stack
         if: always()
-        run: docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml down -v
+        run: |
+          if [ "${{ job.status }}" != "success" ]; then
+            docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml ps -a || true
+            docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml logs --no-color --tail=120 artex firewall postgres || true
+          fi
+          docker compose -f docker-compose.restricted.yml -f docker-compose.restricted.ci.yml down -v
