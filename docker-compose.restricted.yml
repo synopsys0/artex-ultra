@@ -64,8 +64,6 @@ services:
       dockerfile: Dockerfile
     image: artex-ultra:local
     network_mode: "service:firewall"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     depends_on:
       firewall:
         condition: service_healthy
