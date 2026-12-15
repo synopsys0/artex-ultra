@@ -22,6 +22,9 @@ export type PreferencePersistence = "none" | "client-cookie" | "server-cookie" |
  * All available preference keys and their value types.
  */
 export type PreferenceValueMap = {
+  spectrum_density: "comfortable" | "compact";
+  spectrum_motion: "auto" | "reduced";
+  spectrum_wave: "on" | "off";
   theme_mode: ThemeMode;
   theme_preset: ThemePreset;
   font: FontKey;
@@ -66,12 +69,15 @@ type PreferencePersistenceConfig = {
  * Default preference values on first load.
  */
 export const PREFERENCE_DEFAULTS: PreferenceValueMap = {
-  theme_mode: "light",
-  theme_preset: "default",
+  spectrum_density: "comfortable",
+  spectrum_motion: "auto",
+  spectrum_wave: "on",
+  theme_mode: "dark",
+  theme_preset: "spectrum",
   font: "geist",
   content_layout: "full-width",
   navbar_style: "sticky",
-  sidebar_variant: "floating",
+  sidebar_variant: "sidebar",
   sidebar_collapsible: "icon",
 };
 
@@ -80,6 +86,9 @@ export const PREFERENCE_DEFAULTS: PreferenceValueMap = {
  * You can change these per-key.
  */
 export const PREFERENCE_PERSISTENCE: PreferencePersistenceConfig = {
+  spectrum_density: "client-cookie",
+  spectrum_motion: "client-cookie",
+  spectrum_wave: "client-cookie",
   theme_mode: "client-cookie",
   theme_preset: "client-cookie",
   font: "client-cookie",

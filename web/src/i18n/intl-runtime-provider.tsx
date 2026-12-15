@@ -13,7 +13,7 @@ import zhMessages from "../../messages/zh.json";
 import type { Locale } from "./config";
 import { useActiveLocale } from "./locale-store";
 
-// 다섯 언어 메시지를 모두 정적으로 번들해 둔다. 그래야 사용자가 설정 화면에서 언어를
+// 모든 언어 메시지를 모두 정적으로 번들해 둔다. 그래야 사용자가 설정 화면에서 언어를
 // 바꿀 때 재빌드나 페이지 새로고침, 비동기 로딩 없이 그 자리에서 모든 문구가 선택한
 // 언어로 다시 렌더링된다(정적 내보내기 output: "export" 와도 호환된다).
 const MESSAGES: Record<Locale, Record<string, unknown>> = {

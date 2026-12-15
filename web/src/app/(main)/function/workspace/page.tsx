@@ -16,6 +16,7 @@ import {
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
+import { SpectrumHeading } from "@/components/spectrum-heading";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -156,6 +157,7 @@ export default function WorkspacePage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <SpectrumHeading section="workspace" />
       {/* 헤더: 경로(브레드크럼) + 동작 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1 text-sm">

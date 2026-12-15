@@ -17,14 +17,15 @@ export function StatusBadge({
   className?: string;
 }) {
   const meta = statusMeta(domain, value);
-  // Shared status labels live in the "status" message namespace (ko/zh);
+  // Shared status labels live in the "status" message namespace;
   // lib/status.ts only carries the color tone. The raw value is the last-resort
-  // fallback for an unknown status (every real status.* key exists in ko/zh).
+  // fallback for an unknown status (every real status.* key exists in all catalogs).
   const t = useTranslations("status");
   const key = `${domain}.${value}`;
   const label = t.has(key) ? t(key) : value;
   return (
     <span
+      data-status-tone={meta.tone}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap",
         toneClasses[meta.tone],

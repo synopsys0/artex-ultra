@@ -1,9 +1,8 @@
-// 지원 locale 과 기본값. artex-global 은 영어를 기본으로 하고, 한국어·중국어·스페인어·일본어를
-// 더해 다섯 언어를 사용자 설정으로 전환할 수 있다. 중국어("zh")는 상류 원문 대조용으로도 함께 둔다.
+// Supported display languages, in menu order.
 export const LOCALES = ["en", "ko", "zh", "es", "ja"] as const;
 export type Locale = (typeof LOCALES)[number];
 
-// 기본 표시 언어는 영어다. 한국어·중국어·스페인어·일본어는 설정으로 전환하는 언어다. 빌드 시
+// 기본 표시 언어는 영어다. 한국어·스페인어·일본어는 설정으로 전환하는 언어다. 빌드 시
 // NEXT_PUBLIC_LOCALE 로 덮어쓸 수 있고, 실행 중에는 사용자가 설정 화면에서 고른 값(쿠키·localStorage)이 최종 결정권을 가진다.
 export const DEFAULT_LOCALE: Locale = "en";
 
@@ -27,11 +26,10 @@ export function isLocale(raw: unknown): raw is Locale {
   return typeof raw === "string" && (LOCALES as readonly string[]).includes(raw);
 }
 
-// 활성 locale 을 빌드 시점에 결정한다. 정적 내보내기(next.config 의 output: "export")와
-// 호환되어야 하므로 cookies()·headers() 같은 동적 API 를 쓰지 않고 환경변수만 읽는다.
-// NEXT_PUBLIC_LOCALE 이 비었거나 지원 목록 밖이면 기본값으로 떨어진다. 이 값은 서버
-// 프리렌더의 초기 HTML 에만 쓰이고, 실제 사용자 표시 언어는 클라이언트에서 쿠키로 덮는다.
-export function resolveLocale(): Locale {
-  const raw = process.env.NEXT_PUBLIC_LOCALE;
-  return isLocale(raw) ? raw : DEFAULT_LOCALE;
+// A saved preference takes priority over the build default. Static exports
+// can resolve the initial locale without reading cookies on the server.
+export function resolveLocale(raw?: string | null): Locale {
+  if (isLocale(raw)) return raw;
+  const configured = process.env.NEXT_PUBLIC_LOCALE;
+  return isLocale(configured) ? configured : DEFAULT_LOCALE;
 }

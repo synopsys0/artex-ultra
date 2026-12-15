@@ -30,7 +30,8 @@ export function AccountSwitcher({
   }>;
 }) {
   const t = useTranslations("userMenu");
-  const [activeUser, setActiveUser] = useState(users[0]);
+  const [selectedId, setSelectedId] = useState(users[0]?.id);
+  const activeUser = users.find((user) => user.id === selectedId) ?? users[0];
   const [pwOpen, setPwOpen] = useState(false);
 
   async function handleLogout() {
@@ -51,10 +52,16 @@ export function AccountSwitcher({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Avatar className="size-8 rounded-lg">
-            <AvatarImage src={activeUser.avatar || undefined} alt={activeUser.name} />
-            <AvatarFallback>{getInitials(activeUser.name)}</AvatarFallback>
-          </Avatar>
+          <button
+            type="button"
+            aria-label={activeUser.name}
+            className="rounded-full focus-visible:ring-ring focus-visible:ring-2"
+          >
+            <Avatar className="size-8 rounded-lg">
+              <AvatarImage src={activeUser.avatar || undefined} alt={activeUser.name} />
+              <AvatarFallback>{getInitials(activeUser.name)}</AvatarFallback>
+            </Avatar>
+          </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="min-w-56 space-y-1 rounded-lg" side="bottom" align="end" sideOffset={4}>
           {users.map((user) => (
@@ -62,7 +69,7 @@ export function AccountSwitcher({
               key={user.email}
               className={cn("p-0", user.id === activeUser.id && "bg-accent/50")}
               aria-current={user.id === activeUser.id ? "true" : undefined}
-              onClick={() => setActiveUser(user)}
+              onClick={() => setSelectedId(user.id)}
             >
               <div className="flex w-full items-center gap-2 px-1 py-1.5">
                 <Avatar className="size-9 rounded-lg">

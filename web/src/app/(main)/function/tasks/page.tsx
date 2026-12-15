@@ -22,6 +22,7 @@ import {
   ArrowUpDownIcon,
   ArrowUpIcon,
   ChevronRightIcon,
+  Columns3Icon,
   EyeIcon,
   FolderInputIcon,
   GripVerticalIcon,
@@ -46,6 +47,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { AssetInterceptRulesEditor } from "@/components/asset-intercept-rules-editor";
+import { SpectrumHeading } from "@/components/spectrum-heading";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
@@ -160,7 +162,7 @@ function appendUploads(desc: string, atts: ChatAttachment[], t: Translator): str
 }
 
 // POLL_MS is the task-list refresh interval. Task state moves on the server (planner /
-// worker), so the list has to be pulled; 10s is plenty for status / 进度 / token 变化.
+// worker), so poll every 10 seconds for status, progress and token changes.
 const POLL_MS = 10_000;
 const MAX_SOURCE_TASKS = 8;
 
@@ -236,13 +238,11 @@ function fmtDateTime(unix?: number): string {
 // 값(순서 포함)만 둔다.
 const STATUS_OPTIONS: readonly TaskStatus[] = ["created", "queued", "running", "paused", "done", "failed", "timeout"];
 
-// Select 不接受空字符串 value,所以「无分类」在筛选器、新建表单和批量移动里
-// 统一用这个哨兵值,提交时再翻译成后端的 null。
+// Select rejects empty strings. Use one sentinel for Uncategorized in all pickers and send null to the backend.
 const UNCATEGORIZED_VALUE = "uncategorized";
 
-// 可暂停 = 非终态且未暂停,与后端 applyTaskControlWithCause 的门控一致
-// (done/failed/timeout 为终态);paused 才可继续。行内按钮与批量控制共用此判断,
-// 两边不会出现一个可点、另一个不可点的分歧。
+// Match applyTaskControlWithCause for single and batch actions. Only paused tasks can resume. Done, failed and
+// timed-out tasks cannot pause.
 const PAUSABLE_STATUSES = new Set<TaskStatus>(["created", "queued", "running"]);
 const ARCHIVABLE_STATUSES = new Set<TaskStatus>(["paused", "done", "failed", "timeout"]);
 
@@ -304,6 +304,7 @@ export default function TasksPage() {
   const t = useTranslations("tasksPage");
   const ts = useTranslations("status");
   const [activeTab, setActiveTab] = React.useState("current");
+  const [allColumns, setAllColumns] = React.useState(false);
   const [tasks, setTasks] = React.useState<Task[]>([]);
   const [categories, setCategories] = React.useState<TaskCategory[]>([]);
   const [categoriesLoaded, setCategoriesLoaded] = React.useState(false);
@@ -401,7 +402,7 @@ export default function TasksPage() {
     [ordered, page, pageSize],
   );
 
-  // 多选删除:选择跨翻页/筛选保留,只在任务真的消失(被删或后端不再返回)时收敛。
+  // Keep selections across pages and filters. Drop tasks only when deleted or no longer returned.
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(() => new Set());
 
   React.useEffect(() => {
@@ -513,11 +514,10 @@ export default function TasksPage() {
     if (!categories.some((category) => String(category.id) === categoryFilter)) setCategoryFilter("all");
   }, [categories, categoriesLoaded, categoryFilter]);
 
-  // 只在确有 running 任务时才每秒 tick——其余情况「运行时长」是静态值,空转的 tick 会白白
-  // 重渲染整张表。
+  // Tick only while a task is running. Other durations are static and need no table rerender.
   const hasRunning = React.useMemo(() => tasks.some((t) => t.status === "running"), [tasks]);
 
-  // tick every second so running tasks' 运行时长 counts up live.
+  // Tick every second to update elapsed time for running tasks.
   React.useEffect(() => {
     if (!hasRunning) return;
     setNowSec(Math.floor(Date.now() / 1000));
@@ -543,9 +543,8 @@ export default function TasksPage() {
     [load, t],
   );
 
-  // controlTask 是行内暂停/继续:批量走 controlTasksBatch,单行走单任务接口,省去
-  // 「先勾选再点批量」。清空 lastRef 让下一次轮询即使负载相同也照单接收,否则状态
-  // 回写会被去重挡掉、按钮看起来没反应。
+  // Use the single-task endpoint for inline pause and resume. Clear lastRef so deduplication cannot hide the
+  // next status update.
   const controlTask = React.useCallback(
     async (id: string, action: "pause" | "resume") => {
       try {
@@ -558,7 +557,7 @@ export default function TasksPage() {
       } catch (e) {
         toast.error(t("toast.controlFailed", { action, msg: (e as Error).message }));
       } finally {
-        // 无论成败都刷新:失败多半是状态已变化,重新拉取才能让按钮回到正确形态。
+        // Refresh on failure too, since a state change can invalidate a button.
         lastRef.current = "";
         load();
       }
@@ -613,8 +612,8 @@ export default function TasksPage() {
     [load, t],
   );
 
-  // deleteTasks 逐个删除所选任务:后端没有批量接口,且单次删除会连带清理资产/流量/文件,
-  // 串行执行以免一次性打爆后端;成功的从选中集移除,失败的保留以便重试。
+  // Delete tasks serially to limit load from asset, traffic and file cleanup. Leave failed items selected for
+  // retry.
   const deleteTasks = React.useCallback(
     async (ids: string[], options: DeleteTaskOptions, onProgress: (done: number) => void) => {
       const total: DeleteCounts = {
@@ -752,7 +751,7 @@ export default function TasksPage() {
     [batchControlling, load, t],
   );
 
-  // 后端把整批分类写入放在一个事务里，所以失败项只可能是勾选后又被删掉的任务。
+  // Category updates use one transaction. Only tasks deleted since selection can fail individually.
   const moveSelectedTasksCategory = React.useCallback(
     async (categoryID?: number) => {
       const ids = [...selectedIds];
@@ -791,19 +790,45 @@ export default function TasksPage() {
   );
 
   return (
-    <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4">
-      <TabsList className="mx-4 lg:mx-6">
-        <TabsTrigger value="current">{t("tab.current")}</TabsTrigger>
-        <TabsTrigger value="archived">{t("tab.archived")}</TabsTrigger>
-      </TabsList>
+    <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4" data-surface="tasks">
+      <SpectrumHeading section="tasks">
+        {activeTab === "current" && tasks.length > 0 && (
+          <div className="spectrum-summary">
+            {(["running", "paused", "done"] as const).map((status) => (
+              <span key={status} data-summary={status}>
+                {tasks.filter((task) => task.status === status).length} {ts(`task.${status}`)}
+              </span>
+            ))}
+          </div>
+        )}
+      </SpectrumHeading>
+      <div className="task-views">
+        <TabsList className="mx-4 lg:mx-6">
+          <TabsTrigger value="current">{t("tab.current")}</TabsTrigger>
+          <TabsTrigger value="archived">{t("tab.archived")}</TabsTrigger>
+        </TabsList>
+        {activeTab === "current" && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="column-mode hidden"
+            aria-pressed={allColumns}
+            onClick={() => setAllColumns((shown) => !shown)}
+          >
+            <Columns3Icon aria-hidden="true" />
+            {t("allColumns")}
+          </Button>
+        )}
+      </div>
       <TabsContent value="current">
         <Card>
           <CardContent className="flex flex-col gap-4 px-0 pt-6">
-            <div className="flex flex-wrap items-center gap-2 px-4 lg:px-6">
+            <div data-surface="task-toolbar" className="flex flex-wrap items-center gap-2 px-4 lg:px-6">
               <div className="relative w-full sm:max-w-xs">
                 <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
                 <Input
                   placeholder={t("filter.searchPlaceholder")}
+                  aria-label={t("filter.searchPlaceholder")}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   className="pl-8"
@@ -939,7 +964,7 @@ export default function TasksPage() {
                  반응형으로는 중간 폭에서 열이 겹친다. 폭이 좁아지면 우선순위 낮은 열
                  (설명·목표 진행도·Worker·생성/실행 시각·Token)부터 숨겨, 고정된 「동작」
                  열이 다른 열 위에 겹치지 않게 한다. */
-              <div className="@container">
+              <div className="@container" data-surface="task-grid" data-columns={allColumns ? "all" : "summary"}>
                 <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
                   <TableHeader className="[&_tr]:border-t">
                     <TableRow>
@@ -1001,8 +1026,8 @@ export default function TasksPage() {
                       <TaskRow
                         key={task.id}
                         task={task}
-                        // running 任务才吃 nowSec;其余行传 0 —— props 不变,memo 就能拦下每秒 tick
-                        // 带来的整表重渲染,只让在跑的那几行走时长。
+                        // Only running rows receive nowSec. Pass zero elsewhere so memo skips those rows on
+                        // each tick.
                         nowSec={task.status === "running" ? nowSec : 0}
                         onDelete={deleteTask}
                         onControl={controlTask}
@@ -1173,7 +1198,7 @@ function ConcurrencySettingsDialog() {
   );
 }
 
-// TaskRow renders one row of the task table. Memoized so the per-second 运行时长 tick and
+// TaskRow renders one memoized row so the per-second duration tick and
 // the POLL_MS list refresh only re-render the rows whose data actually moved — a table page
 // is 20 rows × (StatusBadge + Link + a Radix AlertDialog tree), far too heavy to rebuild
 // wholesale on every parent render.
@@ -1227,7 +1252,7 @@ const TaskRow = React.memo(function TaskRow({
           {task.description}
         </Link>
       </TableCell>
-      <TableCell className="text-muted-foreground max-w-40 truncate" title={task.goal}>
+      <TableCell className="text-muted-foreground max-w-40 truncate" data-caption={t("table.target")} title={task.goal}>
         {task.goal}
       </TableCell>
       <TableCell>
@@ -1240,7 +1265,7 @@ const TaskRow = React.memo(function TaskRow({
           <span className="text-muted-foreground">—</span>
         )}
       </TableCell>
-      <TableCell className="text-center text-xs tabular-nums">
+      <TableCell className="text-center text-xs tabular-nums" data-caption={t("table.findings")}>
         {(() => {
           const f = task.findings;
           const total = f ? f.critical + f.high + f.medium + f.low : 0;
@@ -1449,15 +1474,14 @@ function TaskPinAction({ task, onTogglePinned }: { task: Task; onTogglePinned: (
   );
 }
 
-// 三态图标分开写而非嵌套三元:仓库 Biome 基线禁 noNestedTernary。
+// Use separate branches for the three icons to satisfy Biome's noNestedTernary rule.
 function taskControlIcon(pending: boolean, action: "pause" | "resume" | null) {
   if (pending) return <Loader2Icon className="animate-spin" />;
   if (action === "resume") return <PlayIcon />;
   return <PauseIcon />;
 }
 
-// TaskControlButton 是行内的暂停/继续开关。终态任务渲染为 disabled 而不是隐藏,
-// 这样各行操作列宽度一致,按钮位置不会随状态跳动。
+// Disable the pause/resume toggle for terminal tasks to keep the actions column stable.
 function TaskControlButton({
   task,
   onControl,
@@ -2055,7 +2079,7 @@ const deleteOptionKeys: (keyof DeleteTaskOptions)[] = [
   "delete_llm_records",
 ];
 
-// DeleteOptionFields renders the「同时清理关联数据」checkbox block shared by the
+// DeleteOptionFields renders the related-data cleanup checkboxes shared by the
 // single-task and bulk delete dialogs. idPrefix keeps the label/input ids unique when
 // several dialogs live in the same table.
 function DeleteOptionFields({
@@ -2208,11 +2232,11 @@ function DeleteTaskDialog({
           <AlertDialogDescription className="break-words">
             {task.description ? (
               <>
-                「
+                “
                 <span className="break-all">
                   {task.description.length > 80 ? `${task.description.slice(0, 80)}…` : task.description}
                 </span>
-                」{t("deleteDialog.descSuffix")}
+                ”{t("deleteDialog.descSuffix")}
               </>
             ) : (
               t("deleteDialog.descNoTask")
@@ -2393,8 +2417,8 @@ function BulkDeleteTasksDialog({
   );
 }
 
-// CreateTaskSheet is the 新建任务 drawer. Its form state lives HERE, not in TasksPage: with
-// 描述/目标 held by the page component every keystroke re-rendered the whole task table
+// Keep form state inside CreateTaskSheet. Storing the description and goals on TasksPage rerendered the table
+// on every keystroke
 // behind the drawer (plus its sticky column and 20 AlertDialog trees), which showed up as
 // input lag. Now typing only re-renders the drawer.
 function SourceTaskPicker({
@@ -2465,9 +2489,8 @@ function SourceTaskPicker({
   );
 }
 
-// CategoryPicker 是新建任务里的单选分类选择器：可搜索已有分类；输入库里没有的名称后
-// 回车（或点下拉里的「创建」）即时新建分类并选中，选中项以可移除的 tag 展示。分类是
-// 全局资源，这里即时创建与「分类管理」里手动新建等价。只允许一个分类。
+// Search for one category or create a new global category with Enter or Create. Show the selection as a
+// removable tag.
 function CategoryPicker({
   categories,
   value,
@@ -2484,8 +2507,7 @@ function CategoryPicker({
   const t = useTranslations("tasksPage");
   const [inputValue, setInputValue] = React.useState("");
   const [creating, setCreating] = React.useState(false);
-  // 新建的分类要等父层重新拉取才回流到 categories，先本地留一份，避免选中的 chip 和
-  // 下拉在这段窗口里显示成「未知分类」。
+  // Keep a new category locally until the parent reloads it so the chip and dropdown can display its name.
   const [localExtra, setLocalExtra] = React.useState<TaskCategory[]>([]);
 
   const allCategories = React.useMemo(() => {
@@ -2501,14 +2523,14 @@ function CategoryPicker({
 
   const trimmed = inputValue.trim();
   const lower = trimmed.toLowerCase();
-  // 与 base-ui 默认子串过滤保持一致，用来判断「有没有相关分类」。
+  // Use the same substring match as base-ui to find related categories.
   const matchCount = trimmed
     ? allCategories.filter((c) => c.name.toLowerCase().includes(lower)).length
     : allCategories.length;
 
   const createAndSelect = async () => {
     if (!trimmed || creating) return;
-    // 精确同名已存在则直接选中，不重复创建。
+    // Select an exact match instead of creating a duplicate.
     const existing = allCategories.find((c) => c.name.toLowerCase() === lower);
     if (existing) {
       onValueChange(existing.id);
@@ -2537,7 +2559,7 @@ function CategoryPicker({
       multiple
       value={selectedIDs}
       onValueChange={(next: string[]) => {
-        // 单选：取最新选中的一个；移除 chip（清空）则回到未分类。
+        // Keep the latest selection. Clearing the chip restores Uncategorized.
         const last = next[next.length - 1];
         onValueChange(last ? Number(last) : undefined);
         setInputValue("");
@@ -2555,7 +2577,7 @@ function CategoryPicker({
           id="task-category"
           placeholder={selectedIDs.length ? "" : t("categoryPicker.placeholder")}
           onKeyDown={(e) => {
-            // 完全无匹配时回车 = 创建；有匹配项时保留 base-ui 的「回车选中高亮项」。
+            // Enter creates only when there are no matches. Otherwise base-ui selects the highlighted item.
             if (e.key === "Enter" && matchCount === 0 && trimmed) {
               e.preventDefault();
               void createAndSelect();
@@ -3158,12 +3180,13 @@ function CreateTaskSheet({
   const [companyIDs, setCompanyIDs] = React.useState<number[]>([]);
   const [llmProfileIDs, setLLMProfileIDs] = React.useState<string[]>([]);
   const [creating, setCreating] = React.useState(false);
-  const [timeoutMin, setTimeoutMin] = React.useState(""); // 任务级超时(分钟);空/0 = 不限时
-  const [heartbeatMin, setHeartbeatMin] = React.useState("10"); // planner 心跳(分钟);默认10,下限10(与后端一致)
-  const [seedFirstIntent, setSeedFirstIntent] = React.useState(false); // 创建时下发种子意图,worker 免等首轮 planner 直接开跑;默认关闭,走标准先规划再执行
-  const [coverageEnabled, setCoverageEnabled] = React.useState(true); // 资产覆盖度功能;默认开。关闭=不计算/展示覆盖度、不累积范围、隐藏范围类工具(company 关联不受影响)
-  const [interceptRules, setInterceptRules] = React.useState<AssetInterceptRuleInput[]>([]); // 任务级资产拦截规则(仅本任务生效,不进全局表)
-  // 方式1 文件上传:建任务前把文件暂存到 drafts/<draftId>/uploads/,拿回绝对路径追加进描述。
+  const [timeoutMin, setTimeoutMin] = React.useState(""); // Task timeout in minutes. Blank or zero means unlimited.
+  const [heartbeatMin, setHeartbeatMin] = React.useState("10"); // Planner heartbeat in minutes. Default and minimum are 10, matching the server.
+  const [seedFirstIntent, setSeedFirstIntent] = React.useState(false); // Optionally seed the first intent on creation. By default workers wait for the planner.
+  const [coverageEnabled, setCoverageEnabled] = React.useState(true); // Coverage defaults on. Disabling hides progress and scope tools and stops accumulating scope without changing company links.
+  const [interceptRules, setInterceptRules] = React.useState<AssetInterceptRuleInput[]>([]); // Task-specific asset rules stay out of the global table.
+  // Stage files under drafts/<draftId>/uploads/ and append their absolute paths to the description before
+  // creating the task.
   const [uploading, setUploading] = React.useState(false);
   const [uploadCount, setUploadCount] = React.useState(0);
   const draftIdRef = React.useRef<string>("");
@@ -3186,7 +3209,7 @@ function CreateTaskSheet({
   // absolute paths to the description; the task's agents open them by path via Read/Bash.
   async function pickFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
-    // crypto.randomUUID 仅在安全上下文可用(https/localhost);经 IP+http 访问时降级。
+    // Fall back over plain HTTP since crypto.randomUUID requires HTTPS or localhost.
     if (!draftIdRef.current) {
       draftIdRef.current =
         globalThis.crypto?.randomUUID?.() ?? `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
@@ -3216,7 +3239,7 @@ function CreateTaskSheet({
     setCreating(true);
     try {
       const timeoutSec = Math.max(0, Math.floor(Number(timeoutMin) || 0)) * 60;
-      const heartbeatSec = Math.max(10, Math.floor(Number(heartbeatMin) || 10)) * 60; // 下限 10min，与后端归一一致
+      const heartbeatSec = Math.max(10, Math.floor(Number(heartbeatMin) || 10)) * 60; // Match the server's 10-minute minimum
       await api.createTask({
         name: name.trim(),
         categoryId: categoryID,
@@ -3261,12 +3284,12 @@ function CreateTaskSheet({
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button size="sm">
+        <Button size="sm" className="task-primary">
           <PlusIcon /> {t("create.newTask")}
         </Button>
       </SheetTrigger>
-      {/* 45vw 宽的右侧抽屉:整屏高度可滚动,长表单不再受弹窗高度限制。窄屏退化为全宽。
-            内容为 flex 列:头/脚固定,中间字段区 flex-1 独立滚动。 */}
+      {/* The right drawer uses 45vw or full width on narrow screens. Its fields scroll between a fixed
+          header and footer. */}
       <SheetContent
         ref={sheetContentRef}
         side="right"
@@ -3324,7 +3347,8 @@ function CreateTaskSheet({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
-              {/* 上传文件(可多选):暂存到 drafts/,把绝对路径追加进上方描述,worker 据此 Read/Bash 打开。 */}
+              {/* Stage multiple files in drafts/ and append absolute paths to the description for the
+                  worker. */}
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   ref={fileInputRef}
@@ -3395,7 +3419,7 @@ function CreateTaskSheet({
               <FieldDescription>{t("create.llmHint")}</FieldDescription>
             </Field>
 
-            {/* 高级参数默认折叠:超时/心跳/首个意图,展开才占空间,常用路径保持清爽。 */}
+            {/* Keep timeout, heartbeat and initial intent collapsed until advanced options are requested. */}
             <Collapsible>
               <CollapsibleTrigger className="group flex w-full items-center gap-2 border-t pt-4 text-sm font-medium">
                 <ChevronRightIcon className="text-muted-foreground size-4 transition-transform group-data-[state=open]:rotate-90" />

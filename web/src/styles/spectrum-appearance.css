@@ -1,0 +1,97 @@
+.appearance-panel[data-slot="sheet-content"][data-side="right"] {
+  width: min(100%, 24.5rem);
+  max-width: 100%;
+  gap: 0;
+}
+
+.appearance-panel .appearance-scroll {
+  container-type: inline-size;
+}
+
+.appearance-panel .appearance-preview {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 6.5rem;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl, 0.875rem);
+  padding: 0.875rem;
+  margin: 0 0 1.125rem;
+  overflow: hidden;
+}
+
+.appearance-panel .appearance-art {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 72%;
+  height: 100%;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, black 53%);
+  z-index: -1;
+}
+
+.appearance-preview .appearance-select {
+  background-color: color-mix(in srgb, var(--background) 91%, transparent);
+  border-color: transparent;
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+.appearance-preview .appearance-select:hover {
+  border-color: var(--border);
+}
+
+.appearance-panel .appearance-block,
+.appearance-panel .appearance-advanced {
+  border-top: 1px solid var(--border);
+}
+
+.appearance-panel .appearance-block {
+  padding-block: 1.125rem;
+}
+
+.appearance-panel .appearance-segments {
+  width: 100%;
+  padding: 0.25rem;
+  border-radius: var(--radius-lg, 0.625rem);
+  color: var(--muted-foreground);
+  background-color: var(--background);
+  border: 1px solid var(--border);
+}
+
+.appearance-panel .appearance-segments [data-slot="toggle-group-item"] {
+  flex: 1 1 0;
+  padding: 0.35rem 0.25rem;
+  min-height: 2rem;
+  height: auto;
+  font-size: 0.8125rem;
+  font-weight: 450;
+  gap: 0.375rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.appearance-panel .appearance-segments [data-state="on"] {
+  color: var(--foreground);
+  background: var(--accent);
+  box-shadow: 0 1px 3px color-mix(in srgb, black 12%, transparent);
+  font-weight: 550;
+}
+
+@container (max-width: 19rem) {
+  .appearance-panel .appearance-segments svg {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .appearance-panel .appearance-segments [data-slot="toggle-group-item"],
+  .appearance-panel [data-slot="button"],
+  .appearance-panel [data-slot="select-trigger"] {
+    min-height: 2.75rem;
+  }
+}

@@ -11,6 +11,7 @@ import {
   SIDEBAR_COLLAPSIBLE_VALUES,
   SIDEBAR_VARIANT_VALUES,
 } from "@/lib/preferences/layout";
+import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
 import { THEME_MODE_VALUES, THEME_PRESET_VALUES } from "@/lib/preferences/theme";
 import { applyThemeMode, subscribeToSystemTheme } from "@/lib/preferences/theme-utils";
 
@@ -32,6 +33,14 @@ function readDomState(): Partial<PreferencesState> {
   const resolvedMode = root.classList.contains("dark") ? "dark" : "light";
 
   return {
+    spectrumDensity:
+      getSafeValue(root.dataset.spectrumDensity ?? null, ["comfortable", "compact"] as const) ??
+      PREFERENCE_DEFAULTS.spectrum_density,
+    spectrumMotion:
+      getSafeValue(root.dataset.spectrumMotion ?? null, ["auto", "reduced"] as const) ??
+      PREFERENCE_DEFAULTS.spectrum_motion,
+    spectrumWave:
+      getSafeValue(root.dataset.spectrumWave ?? null, ["on", "off"] as const) ?? PREFERENCE_DEFAULTS.spectrum_wave,
     themeMode: themeModeAttr ?? resolvedMode,
     resolvedThemeMode: resolvedMode,
     themePreset: getSafeValue(root.getAttribute("data-theme-preset"), THEME_PRESET_VALUES),
