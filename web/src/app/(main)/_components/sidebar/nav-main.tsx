@@ -5,7 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Pin, PinOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -21,6 +21,7 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
@@ -28,6 +29,8 @@ import {
 import { api } from "@/lib/api";
 import { activeLink, type NavigationSection } from "@/navigation/sidebar/navigation";
 import type { NavSubItem } from "@/navigation/sidebar/sidebar-items";
+
+import { useSectionName, useSidebarLayout } from "./sidebar-layout";
 
 // Reuse one count for the group trigger and the item inside its flyout.
 function usePendingCount() {
@@ -78,6 +81,22 @@ function PageLink({
   const { isMobile, setOpenMobile } = useSidebar();
   const text = t.has(`item.${item.id}`) ? t(`item.${item.id}`) : item.title;
   const selected = item.id === active;
+  const editor = useTranslations("sidebarEditor");
+  const { layout, pin, ready } = useSidebarLayout();
+  const pinned = layout.pins.includes(item.id);
+  const pinLabel = editor(pinned ? "unpin" : "pin", { name: text });
+  const Mark = pinned ? PinOff : Pin;
+  function toggle(restoreFocus: boolean) {
+    pin(item.id);
+    if (!restoreFocus) return;
+    requestAnimationFrame(() => {
+      const home = layout.groups.find((group) => group.items.includes(item.id));
+      const target =
+        document.querySelector<HTMLElement>(`[data-quick-pin="${item.id}"]`) ??
+        document.querySelector<HTMLElement>(`[data-menu-folder="${home?.id}"]`);
+      target?.focus();
+    });
+  }
   const link = (
     <Link
       prefetch={false}
@@ -100,30 +119,54 @@ function PageLink({
 
   if (flyout)
     return (
-      <DropdownMenuItem asChild disabled={item.disabled}>
-        {link}
-      </DropdownMenuItem>
+      <div className="nav-folder-link">
+        <DropdownMenuItem asChild disabled={item.disabled}>
+          {link}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="nav-folder-pin"
+          textValue={pinLabel}
+          aria-label={pinLabel}
+          title={pinLabel}
+          disabled={!ready}
+          onSelect={() => toggle(true)}
+        >
+          <Mark aria-hidden="true" />
+        </DropdownMenuItem>
+      </div>
     );
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild tooltip={text} isActive={selected}>
         {link}
       </SidebarMenuButton>
+      <SidebarMenuAction
+        className="nav-quick-pin"
+        aria-label={pinLabel}
+        title={pinLabel}
+        data-quick-pin={item.id}
+        onClick={(event) => toggle(event.detail === 0)}
+        disabled={!ready}
+        showOnHover
+      >
+        <Mark aria-hidden="true" />
+      </SidebarMenuAction>
     </SidebarMenuItem>
   );
 }
 
 function GroupMenu({ section, count, active }: { section: NavigationSection; count: number; active?: string }) {
-  const t = useTranslations("nav");
   const { isMobile } = useSidebar();
-  const heading = t(`group.${section.id}`);
+  const sectionName = useSectionName();
+  const editor = useTranslations("sidebarEditor");
+  const heading = sectionName(section);
   const selected = section.items.some((item) => item.id === active);
   const hasApprovals = section.items.some((item) => item.id === "approvals");
   return (
     <SidebarMenuItem>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <SidebarMenuButton tooltip={heading} isActive={selected}>
+          <SidebarMenuButton data-menu-folder={section.id} tooltip={heading} isActive={selected}>
             {section.icon && <section.icon aria-hidden="true" />}
             <span className="spectrum-label">{heading}</span>
             {hasApprovals && <PendingCount count={count} />}
@@ -139,6 +182,7 @@ function GroupMenu({ section, count, active }: { section: NavigationSection; cou
           aria-label={heading}
         >
           <DropdownMenuLabel>{heading}</DropdownMenuLabel>
+          {section.items.length === 0 && <p className="nav-empty-folder">{editor("emptyFolderHelp")}</p>}
           <DropdownMenuGroup>
             {section.items.map((item) => (
               <PageLink key={item.id} item={item} count={count} active={active} flyout />
@@ -163,6 +207,7 @@ function LinkGroup({ title, children }: { title: string; children: React.ReactNo
 
 export function NavMain({ sections }: { readonly sections: readonly NavigationSection[] }) {
   const t = useTranslations("nav");
+  const sectionName = useSectionName();
   const active = activeLink(usePathname());
   const count = usePendingCount();
   const flyouts = sections.filter((group) => group.icon);
@@ -171,7 +216,7 @@ export function NavMain({ sections }: { readonly sections: readonly NavigationSe
       {sections
         .filter((group) => !group.icon)
         .map((group) => (
-          <LinkGroup key={group.id} title={t(`group.${group.id}`)}>
+          <LinkGroup key={group.id} title={sectionName(group)}>
             {group.items.map((item) => (
               <PageLink key={item.id} item={item} count={count} active={active} />
             ))}

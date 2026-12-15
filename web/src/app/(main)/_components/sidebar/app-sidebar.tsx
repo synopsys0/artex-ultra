@@ -15,16 +15,16 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { APP_CONFIG } from "@/config/app-config";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { visibleNavigation } from "@/navigation/sidebar/navigation";
 import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 
 import { LayoutControls } from "./layout-controls";
 import { NavMain } from "./nav-main";
 import { NavUser } from "./nav-user";
+import { CustomizeSidebar } from "./sidebar-editor";
+import { useSidebarLayout } from "./sidebar-layout";
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
-  const currentUser = useCurrentUser();
+  const { user: currentUser, sections } = useSidebarLayout();
   const { isMobile, setOpenMobile } = useSidebar();
   const { sidebarVariant, sidebarCollapsible, isSynced, spectrum } = usePreferencesStore(
     useShallow((s) => ({
@@ -74,11 +74,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain sections={visibleNavigation(currentUser.role, spectrum)} />
+        <NavMain sections={sections} />
       </SidebarContent>
       <SidebarFooter>
-        <SidebarMenu className={spectrum ? undefined : "hidden"}>
+        <SidebarMenu>
           <SidebarMenuItem>
+            <CustomizeSidebar />
+          </SidebarMenuItem>
+          <SidebarMenuItem className={spectrum ? undefined : "hidden"}>
             <LayoutControls sidebar />
           </SidebarMenuItem>
         </SidebarMenu>

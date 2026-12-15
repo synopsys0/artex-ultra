@@ -25,19 +25,19 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { visibleNavigation } from "@/navigation/sidebar/navigation";
 import type { NavSubItem } from "@/navigation/sidebar/sidebar-items";
-import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 
-export function SearchDialog({ role, iconOnly = false }: { role: string; iconOnly?: boolean }) {
+import { useSectionName, useSidebarLayout } from "./sidebar-layout";
+
+export function SearchDialog({ iconOnly = false }: { iconOnly?: boolean }) {
   const field = React.useRef<HTMLInputElement>(null);
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const router = useRouter();
   const t = useTranslations("search");
   const tNav = useTranslations("nav");
-  const spectrum = usePreferencesStore((s) => s.themePreset === "spectrum");
-  const sections = visibleNavigation(role, spectrum);
+  const { sections } = useSidebarLayout();
+  const sectionName = useSectionName();
 
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -114,32 +114,35 @@ export function SearchDialog({ role, iconOnly = false }: { role: string; iconOnl
           />
           <CommandList>
             <CommandEmpty>{t("empty")}</CommandEmpty>
-            {sections.map((section, index) => {
-              const heading = tNav(`group.${section.id}`);
-              return (
-                <React.Fragment key={section.id}>
-                  {index > 0 && <CommandSeparator />}
-                  <CommandGroup heading={heading}>
-                    {section.items
-                      .filter((item) => query || (!item.disabled && !item.url.includes("coming-soon")))
-                      .map((item) => {
-                        const name = tNav.has(`item.${item.id}`) ? tNav(`item.${item.id}`) : item.title;
-                        return (
-                          <CommandItem
-                            key={item.id}
-                            value={`${heading} ${name}`}
-                            disabled={item.disabled}
-                            onSelect={() => handleSelect(item)}
-                          >
-                            {item.icon && <item.icon aria-hidden="true" />}
-                            <span className="truncate">{name}</span>
-                          </CommandItem>
-                        );
-                      })}
-                  </CommandGroup>
-                </React.Fragment>
-              );
-            })}
+            {sections
+              .filter((section) => section.items.length > 0)
+              .map((section, index) => {
+                const heading = sectionName(section);
+                return (
+                  <React.Fragment key={section.id}>
+                    {index > 0 && <CommandSeparator />}
+                    <CommandGroup heading={heading}>
+                      {section.items
+                        .filter((item) => query || (!item.disabled && !item.url.includes("coming-soon")))
+                        .map((item) => {
+                          const name = tNav.has(`item.${item.id}`) ? tNav(`item.${item.id}`) : item.title;
+                          return (
+                            <CommandItem
+                              key={item.id}
+                              value={item.id}
+                              keywords={[heading, name]}
+                              disabled={item.disabled}
+                              onSelect={() => handleSelect(item)}
+                            >
+                              {item.icon && <item.icon aria-hidden="true" />}
+                              <span className="truncate">{name}</span>
+                            </CommandItem>
+                          );
+                        })}
+                    </CommandGroup>
+                  </React.Fragment>
+                );
+              })}
           </CommandList>
         </Command>
       </DialogContent>

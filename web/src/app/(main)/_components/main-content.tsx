@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { usePathname } from "next/navigation";
 
@@ -8,13 +8,13 @@ import { useTranslations } from "next-intl";
 
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 import { AccountSwitcher } from "./sidebar/account-switcher";
 import { LayoutControls } from "./sidebar/layout-controls";
 import { SearchDialog } from "./sidebar/search-dialog";
+import { useSidebarLayout } from "./sidebar/sidebar-layout";
 import { ThemeSwitcher } from "./sidebar/theme-switcher";
 
 // Task details already provide a header, tabs and padding. Skip the global header and padding here.
@@ -32,15 +32,12 @@ function isFullBleed(pathname: string) {
   return normalized.startsWith("/function/tasks/");
 }
 
-const DetailRole = createContext("operator");
-
 export function DetailSearch() {
-  const role = useContext(DetailRole);
-  return <SearchDialog role={role} iconOnly />;
+  return <SearchDialog iconOnly />;
 }
 
 export function MainContent({ children }: { children: ReactNode }) {
-  const currentUser = useCurrentUser();
+  const { user: currentUser } = useSidebarLayout();
   const pathname = usePathname();
   const t = useTranslations("header");
   const [version, setVersion] = useState("");
@@ -53,7 +50,7 @@ export function MainContent({ children }: { children: ReactNode }) {
   }, []);
 
   if (isFullBleed(pathname)) {
-    return <DetailRole.Provider value={currentUser.role}>{children}</DetailRole.Provider>;
+    return <>{children}</>;
   }
 
   return (
@@ -72,7 +69,7 @@ export function MainContent({ children }: { children: ReactNode }) {
               orientation="vertical"
               className="mx-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
             />
-            <SearchDialog role={currentUser.role} />
+            <SearchDialog />
           </div>
           <div className="flex items-center gap-2">
             {version && (

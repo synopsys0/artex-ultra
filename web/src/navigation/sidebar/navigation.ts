@@ -6,6 +6,7 @@ import { type NavSubItem, sidebarItems } from "./sidebar-items";
 // The route definitions, disabled states and targets stay in sidebar-items.ts.
 export interface NavigationSection {
   id: string;
+  name?: string;
   icon?: LucideIcon;
   items: NavSubItem[];
 }
